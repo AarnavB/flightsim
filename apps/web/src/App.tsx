@@ -6,6 +6,9 @@ import { DebugPanel } from "./components/DebugPanel";
 import { FlightHud } from "./components/FlightHud";
 import { FlightPanel } from "./components/FlightPanel";
 import { StartupGuide } from "./components/StartupGuide";
+import { CockpitPanel } from "./components/CockpitPanel";
+import { NavigationPanel } from "./components/NavigationPanel";
+import { EngineAudio } from "./audio/engine-audio";
 import { GRAPHICS_PROFILES, type GraphicsProfileName } from "./settings/profiles";
 import type { StreamerStats } from "@flightsim/world-streaming";
 import type { OfflineSceneryStatus } from "@flightsim/terrain";
@@ -32,7 +35,7 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<ArcadeSnapshot | null>(null);
   const [rendererReady, setRendererReady] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [cameraMode, setCameraMode] = useState<CameraMode>("chase");
+  const [cameraMode, setCameraMode] = useState<CameraMode>("cockpit");
   const [hudVisible, setHudVisible] = useState(true);
   const [guideVisible, setGuideVisible] = useState(true);
   const keys = useRef(new Set<string>());
@@ -45,6 +48,18 @@ export default function App() {
   const lastHudUpdate = useRef(0);
   const cameraModes: CameraMode[] = ["cockpit", "chase", "orbit", "free"];
   const snapshotInterpolator = useMemo(() => new SnapshotInterpolator(16), []);
+  const engineAudio = useMemo(() => new EngineAudio(), []);
+
+  useEffect(() => () => engineAudio.dispose(), [engineAudio]);
+  useEffect(() => {
+    if (!snapshot) return;
+    engineAudio.update(
+      snapshot.systems.engine.state,
+      snapshot.systems.engine.rpm,
+      snapshot.throttle,
+      snapshot.airspeedKts
+    );
+  }, [snapshot, engineAudio]);
 
   const [worker, setWorker] = useState<Worker>(() =>
     new Worker(new URL("./simulation/arcade-flight.worker.ts", import.meta.url), { type: "module" })
@@ -272,6 +287,21 @@ export default function App() {
           onSceneryStatus={setSceneryStatus}
         />
         <FlightHud snapshot={snapshot} visible={hudVisible} />
+        <NavigationPanel snapshot={snapshot} />
+        <CockpitPanel
+          snapshot={snapshot}
+          onToggleMaster={() => { engineAudio.unlock(); send({ type: "toggle-master" }); }}
+          onToggleAlternator={() => { engineAudio.unlock(); send({ type: "toggle-alternator" }); }}
+          onToggleFuel={() => { engineAudio.unlock(); send({ type: "toggle-fuel" }); }}
+          onToggleIgnition={() => { engineAudio.unlock(); send({ type: "toggle-ignition" }); }}
+          onToggleAvionics={() => { engineAudio.unlock(); send({ type: "toggle-avionics" }); }}
+          onStartEngine={() => { engineAudio.unlock(); send({ type: "start-request" }); }}
+          onShutdownEngine={() => { engineAudio.unlock(); send({ type: "engine-shutdown" }); }}
+          onThrottleChange={(value) => {
+            throttle.current = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+            send({ type: "controls", controls: { throttle: throttle.current } });
+          }}
+        />
         <FlightPanel
           snapshot={snapshot}
           onFlapsChange={setFlaps}
@@ -291,12 +321,6 @@ export default function App() {
         <StartupGuide
           snapshot={snapshot}
           visible={guideVisible}
-          onToggleMaster={() => send({ type: "toggle-master" })}
-          onToggleFuel={() => send({ type: "toggle-fuel" })}
-          onToggleIgnition={() => send({ type: "toggle-ignition" })}
-          onToggleAvionics={() => send({ type: "toggle-avionics" })}
-          onStartEngine={() => send({ type: "start-request" })}
-          onShutdownEngine={() => send({ type: "engine-shutdown" })}
           onRestartSimulation={reset}
           onClose={() => setGuideVisible(false)}
         />
