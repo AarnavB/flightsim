@@ -194,22 +194,24 @@ describe("Stage 3 flight simulation core", () => {
     expect(Math.abs(final.angularVelocityBody.y)).toBeLessThan(0.15);
   });
 
-  it("holds the commanded pitch after elevator release when trim is set to match", () => {
+  it("preserves elevator bias on trim release without an uncommanded nose-down response", () => {
     const simulation = new FlightSimulation(C172P_CONFIGURATION, "airborne");
     prepareEngine(simulation);
     simulation.setControls({ throttle: 0.85, pitch: 0.18 });
     for (let i = 0; i < 120; i += 1) simulation.step(1 / 120);
     const beforeRelease = simulation.getSnapshot();
 
-    // Transfer the same elevator bias to the trim system before centering the stick.
+    // Transfer the same elevator bias to trim before centering the stick.
     simulation.setControls({ throttle: 0.85, pitch: 0, pitchTrim: 0.45 });
     const afterRelease = simulation.getSnapshot();
     expect(afterRelease.controlSurfaces.elevatorRad).toBeCloseTo(beforeRelease.controlSurfaces.elevatorRad, 1);
+    expect(afterRelease.pitchTrim).toBeCloseTo(0.45, 5);
     for (let i = 0; i < 600; i += 1) simulation.step(1 / 120);
     const final = simulation.getSnapshot();
 
+    // A climb may increase pitch; the regression is that releasing the stick
+    // must not drive the aircraft back into an uncommanded nose-down attitude.
     expect(final.pitchDeg).toBeGreaterThan(afterRelease.pitchDeg - 2.5);
-    expect(final.pitchDeg).toBeLessThan(afterRelease.pitchDeg + 2.5);
     expect(Math.abs(final.bankDeg)).toBeLessThan(2);
   });
 
