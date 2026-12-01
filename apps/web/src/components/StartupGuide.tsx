@@ -4,12 +4,6 @@ import type { FlightSnapshot } from "../simulation/flight-simulation";
 export function StartupGuide(props: {
   snapshot: FlightSnapshot | null;
   visible: boolean;
-  onToggleMaster: () => void;
-  onToggleFuel: () => void;
-  onToggleIgnition: () => void;
-  onToggleAvionics: () => void;
-  onStartEngine: () => void;
-  onShutdownEngine: () => void;
   onRestartSimulation: () => void;
   onClose: () => void;
 }) {
@@ -38,27 +32,9 @@ export function StartupGuide(props: {
         <b>{startup?.phaseLabel ?? "INITIALISING"}</b>
       </div>
       <div className="startup-progress"><div><span>SIMULATED SYSTEM READINESS</span><b>{startup?.progress ?? 0}%</b></div><i><span style={{ width: (startup?.progress ?? 0) + "%" }} /></i></div>
-      <div className="startup-guide-actions">
-        <button onClick={props.onToggleMaster} aria-pressed={systems?.electrical.masterOn ?? false}>
-          {systems?.electrical.masterOn ? "MASTER: ON" : "ENABLE MASTER"}
-        </button>
-        <button onClick={props.onToggleFuel} aria-pressed={systems?.fuel.valveOpen ?? false}>
-          {systems?.fuel.valveOpen ? "FUEL: AVAILABLE" : "ENABLE FUEL"}
-        </button>
-        <button onClick={props.onToggleIgnition} aria-pressed={systems?.ignition.enabled ?? false}>
-          {systems?.ignition.enabled ? "IGNITION: ON" : "ENABLE IGNITION"}
-        </button>
-        <button onClick={props.onStartEngine} disabled={systems?.engine.state === "starting" || systems?.engine.state === "running"}>
-          {systems?.engine.state === "starting" ? "STARTING SIMULATION…" : systems?.engine.state === "running" ? "ENGINE RUNNING" : "REQUEST ENGINE START"}
-        </button>
-        <button onClick={props.onShutdownEngine} disabled={systems?.engine.state !== "running" && systems?.engine.state !== "unstable"}>SHUT DOWN ENGINE MODEL</button>
-        <button onClick={props.onToggleAvionics} aria-pressed={systems?.avionics.switchOn ?? false}>
-          {systems?.avionics.switchOn ? "AVIONICS SWITCH: ON" : "ENABLE AVIONICS"}
-        </button>
-      </div>
       {startup?.blockedReason && <p className="startup-blocked" role="status">{startup.blockedReason}</p>}
       <div className="startup-steps">
-        <div className="startup-section-heading"><b>System state</b><button onClick={() => setExpanded(value => !value)}>{expanded ? "COLLAPSE" : "EXPAND"}</button></div>
+        <div className="startup-section-heading"><b>System status overview</b><button onClick={() => setExpanded(value => !value)}>{expanded ? "COLLAPSE" : "EXPAND"}</button></div>
         {steps.map(step => (
           <div className="startup-step" key={step.id}>
             <span className={"step-indicator " + step.status}>{step.status === "complete" ? "✓" : step.status === "blocked" ? "!" : "·"}</span>
@@ -77,8 +53,8 @@ export function StartupGuide(props: {
       )}
       <label className="startup-beginner"><input type="checkbox" checked={beginnerMode} onChange={event => setBeginnerMode(event.target.checked)} /> Beginner explanations</label>
       <p className="startup-note">
-        {systems?.apu === null ? "C172P PROFILE · SINGLE PISTON ENGINE · NO APU" : "Aircraft systems are profile-dependent."}
-        {" "}This is an abstract software demonstration, not an operating checklist or a real-aircraft procedure.
+        {systems?.apu === null ? "SINGLE-ENGINE PROFILE · NO APU SUBSYSTEM" : "Aircraft systems are profile-dependent."}
+        {" "}Interactive switches are in the cockpit console. This guide is a read-only status overview, not an operating checklist.
       </p>
       <footer className="startup-guide-footer">
         <button onClick={() => { setExpanded(true); setBeginnerMode(true); }}>RESET GUIDE VIEW</button>
