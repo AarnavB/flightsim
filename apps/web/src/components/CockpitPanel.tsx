@@ -11,6 +11,7 @@ export interface CockpitPanelProps {
   onShutdownEngine: () => void;
   onThrottleChange: (value: number) => void;
   onPitchTrimChange: (value: number) => void;
+  onBrakeChange: (value: number) => void;
 }
 
 export function CockpitPanel(props: CockpitPanelProps) {
@@ -47,6 +48,33 @@ export function CockpitPanel(props: CockpitPanelProps) {
         <button className="cockpit-shutdown" onClick={props.onShutdownEngine} disabled={!engineRunning && engine?.state !== "unstable"}>
           SHUTDOWN
         </button>
+      </div>
+      <div className="cockpit-brake-row">
+        <button
+          type="button"
+          className={props.snapshot?.brake ? "cockpit-brake active" : "cockpit-brake"}
+          aria-label="Hold to apply wheel brakes"
+          aria-pressed={(props.snapshot?.brake ?? 0) > 0}
+          onPointerDown={event => { event.preventDefault(); props.onBrakeChange(1); }}
+          onPointerUp={() => props.onBrakeChange(0)}
+          onPointerLeave={() => props.onBrakeChange(0)}
+          onPointerCancel={() => props.onBrakeChange(0)}
+          onBlur={() => props.onBrakeChange(0)}
+          onKeyDown={event => {
+            if (event.key === " " || event.key === "Enter") {
+              event.preventDefault();
+              props.onBrakeChange(1);
+            }
+          }}
+          onKeyUp={event => {
+            if (event.key === " " || event.key === "Enter") props.onBrakeChange(0);
+          }}
+        >
+          WHEEL BRAKES · HOLD
+        </button>
+        <span className="cockpit-brake-readout">
+          {Math.round((props.snapshot?.brake ?? 0) * 100)}% · {Math.round(props.snapshot?.brakeForceN ?? 0)} N
+        </span>
       </div>
       <label className="cockpit-throttle">
         <span>THROTTLE</span><b>{Math.round((props.snapshot?.throttle ?? 0) * 100)}%</b>
