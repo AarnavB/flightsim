@@ -44,6 +44,7 @@ export default function App() {
   menusActive.current = settings || debug;
   const throttle = useRef(0);
   const flapTarget = useRef(0);
+  const pitchTrim = useRef(0);
   const previousFlapButtons = useRef({ extend: false, retract: false });
   const lastHudUpdate = useRef(0);
   const cameraModes: CameraMode[] = ["cockpit", "chase", "orbit", "free"];
@@ -73,6 +74,7 @@ export default function App() {
       const type = (message as { type?: string }).type;
       if (type === "reset" || type === "spawn") {
         // A reset/spawn is a discontinuity, never interpolate from the old world pose.
+        pitchTrim.current = 0;
         snapshotInterpolator.clear();
         setSnapshot(null);
         lastHudUpdate.current = 0;
@@ -171,7 +173,8 @@ export default function App() {
         ...activeAxes,
         throttle: throttle.current,
         brake: focused && down.has(" ") ? 1 : 0,
-        flaps: flapTarget.current
+        flaps: flapTarget.current,
+        pitchTrim: pitchTrim.current
       };
       if (focused && pad) {
         const throttleAxis = pad.axes[5] ?? pad.axes[3];
@@ -309,7 +312,8 @@ export default function App() {
             send({ type: "controls", controls: { throttle: throttle.current } });
           }}
           onPitchTrimChange={(value) => {
-            send({ type: "controls", controls: { pitchTrim: Math.max(-1, Math.min(1, Number.isFinite(value) ? value : 0)) } });
+            pitchTrim.current = Math.max(-1, Math.min(1, Number.isFinite(value) ? value : 0));
+            send({ type: "controls", controls: { pitchTrim: pitchTrim.current } });
           }}
         />
         <FlightPanel
