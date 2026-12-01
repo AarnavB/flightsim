@@ -30,7 +30,7 @@ export function SettingsPanel(props: {
         <div className="control-row"><span>Movement</span><b>W A S D</b></div>
         <div className="control-row"><span>Look around</span><b>Mouse / trackpad drag</b></div>
         <div className="control-row"><span>Altitude</span><b>Space / Shift</b></div>
-        <div className="control-row"><span>Look / reset</span><b>Arrow keys / R</b></div>
+        <div className="control-row"><span>Reset simulation</span><b>R</b></div>
         <label className="sensitivity-control">
           <span><span>Movement sensitivity</span><b>{props.sensitivity.toFixed(2)}×</b></span>
           <input
@@ -45,7 +45,7 @@ export function SettingsPanel(props: {
         </label>
         <button className="secondary-action" onClick={props.onResetCamera}>Reset camera position</button>
       </div>
-      <p className="panel-footnote">Terrain is generated locally for engineering tests. No map tiles, remote imagery or paid data APIs are requested.</p>
+      <p className="panel-footnote">Installed local 3DEP / NLCD / OSM scenery is used when available; otherwise a labeled synthetic fallback is shown. No remote map tiles or paid runtime APIs are requested.</p>
     </aside>
   );
 }

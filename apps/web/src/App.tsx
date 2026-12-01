@@ -113,7 +113,7 @@ export default function App() {
       last = now;
       const down = keys.current;
       const focused = windowFocused.current;
-      const keyboardAxes = normalizeKeyboardAxes(focused ? down : new Set<string>(), cameraMotion.sensitivity);
+      const keyboardAxes = normalizeKeyboardAxes(focused ? down : new Set<string>());
       if (focused && down.has("w")) throttle.current = Math.min(1, throttle.current + dt * 0.42);
       if (focused && down.has("s")) throttle.current = Math.max(0, throttle.current - dt * 0.52);
       const pads = focused ? (navigator.getGamepads?.() ?? []) : [];
