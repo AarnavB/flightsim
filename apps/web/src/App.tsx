@@ -15,7 +15,7 @@ import type { OfflineSceneryStatus } from "@flightsim/terrain";
 import type { ArcadeControls, ArcadeSnapshot, SpawnPreset } from "./simulation/arcade-flight";
 import type { CameraMode } from "./components/ArcadeCameraRig";
 import { RESET_CAMERA_EVENT, cameraMotion } from "./camera/camera-motion";
-import { normalizeGamepadAxes, normalizeKeyboardAxes, selectActiveFlightAxes } from "./simulation/flight-controls";
+import { normalizeGamepadAxes, normalizeKeyboardAxes, selectActiveFlightAxes, stepPitchTrim } from "./simulation/flight-controls";
 import { SnapshotInterpolator } from "./simulation/snapshot-interpolator";
 import { C172P_CONFIGURATION } from "./simulation/aircraft-config";
 
@@ -45,6 +45,7 @@ export default function App() {
   const throttle = useRef(0);
   const flapTarget = useRef(0);
   const pitchTrim = useRef(0);
+  const brakeControl = useRef(0);
   const previousFlapButtons = useRef({ extend: false, retract: false });
   const lastHudUpdate = useRef(0);
   const cameraModes: CameraMode[] = ["cockpit", "chase", "orbit", "free"];
@@ -75,6 +76,7 @@ export default function App() {
       if (type === "reset" || type === "spawn") {
         // A reset/spawn is a discontinuity, never interpolate from the old world pose.
         pitchTrim.current = 0;
+        brakeControl.current = 0;
         snapshotInterpolator.clear();
         setSnapshot(null);
         lastHudUpdate.current = 0;
@@ -160,6 +162,14 @@ export default function App() {
       if (focused && down.has("s")) throttle.current = Math.max(0, throttle.current - dt * 0.52);
       const pads = focused ? (navigator.getGamepads?.() ?? []) : [];
       const pad = Array.from(pads).find((candidate) => candidate?.connected) ?? null;
+      const trimPadUp = Boolean(focused && pad?.buttons[12]?.pressed);
+      const trimPadDown = Boolean(focused && pad?.buttons[13]?.pressed);
+      pitchTrim.current = stepPitchTrim(
+        pitchTrim.current,
+        focused && (down.has("pageup") || trimPadUp),
+        focused && (down.has("pagedown") || trimPadDown),
+        dt
+      );
       const gamepadAxes = pad
         ? normalizeGamepadAxes(pad.axes[0] ?? 0, pad.axes[1] ?? 0, pad.axes[2] ?? 0)
         : null;
@@ -172,7 +182,7 @@ export default function App() {
       const current: ArcadeControls = {
         ...activeAxes,
         throttle: throttle.current,
-        brake: focused && down.has(" ") ? 1 : 0,
+        brake: focused ? Math.max(down.has(" ") ? 1 : 0, brakeControl.current) : 0,
         flaps: flapTarget.current,
         pitchTrim: pitchTrim.current
       };
@@ -210,12 +220,18 @@ export default function App() {
       if (activeElementIsControl(event.target)) return;
       const key = event.key.toLowerCase();
       if (menusActive.current && key !== "h" && key !== "g" && key !== "escape") return;
-      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "escape", "[", "]"].includes(key)) event.preventDefault();
-      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "a", "d", "w", "s"].includes(key)) keys.current.add(key);
+      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "escape", "[", "]", "pageup", "pagedown"].includes(key)) event.preventDefault();
+      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "a", "d", "w", "s", "pageup", "pagedown"].includes(key)) keys.current.add(key);
       if (event.repeat) return;
       if (key === "]") changeFlapTarget(1);
       if (key === "[") changeFlapTarget(-1);
-      if (key === "e") send({ type: "toggle-power" });
+      if (key === "e") send({ type: "toggle-master" });
+      if (key === "o") send({ type: "toggle-alternator" });
+      if (key === "f") send({ type: "toggle-fuel" });
+      if (key === "i") send({ type: "toggle-ignition" });
+      if (key === "n") send({ type: "toggle-avionics" });
+      if (key === "enter") send({ type: "start-request" });
+      if (key === "x") send({ type: "engine-shutdown" });
       if (key === "escape") send({ type: "toggle-pause" });
       if (key === "r") {
         flapTarget.current = 0;
@@ -231,6 +247,7 @@ export default function App() {
       keys.current.clear();
       windowFocused.current = false;
       throttle.current = 0;
+      brakeControl.current = 0;
     };
     const focus = () => { windowFocused.current = true; };
     const visibility = () => { if (document.hidden) blur(); else focus(); };
@@ -314,6 +331,10 @@ export default function App() {
           onPitchTrimChange={(value) => {
             pitchTrim.current = Math.max(-1, Math.min(1, Number.isFinite(value) ? value : 0));
             send({ type: "controls", controls: { pitchTrim: pitchTrim.current } });
+          }}
+          onBrakeChange={(value) => {
+            brakeControl.current = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+            send({ type: "controls", controls: { brake: brakeControl.current } });
           }}
         />
         <FlightPanel
