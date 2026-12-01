@@ -14,6 +14,9 @@ export class PropulsionSystem {
     if (engine.state !== "running" || engine.powerW <= 0) return 0;
     const conversionEfficiency = configuration.engine.propeller === "fixed-pitch" ? 0.78 : 0.72;
     const denominator = Math.max(14, Math.abs(trueAirspeedMps));
-    return Math.min(2_600, engine.powerW * conversionEfficiency / denominator);
+    // Small simulator-only power tune requested for the test aircraft. This is
+    // not a measured propeller efficiency or a real-aircraft performance claim.
+    const softwarePowerTuning = 1.08;
+    return Math.min(2_808, engine.powerW * conversionEfficiency * softwarePowerTuning / denominator);
   }
 }
