@@ -220,7 +220,7 @@ export default function App() {
       if (activeElementIsControl(event.target)) return;
       const key = event.key.toLowerCase();
       if (menusActive.current && key !== "h" && key !== "g" && key !== "escape") return;
-      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "escape", "[", "]", "pageup", "pagedown"].includes(key)) event.preventDefault();
+      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "escape", "[", "]", "pageup", "pagedown", "enter"].includes(key)) event.preventDefault();
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "a", "d", "w", "s", "pageup", "pagedown"].includes(key)) keys.current.add(key);
       if (event.repeat) return;
       if (key === "]") changeFlapTarget(1);
