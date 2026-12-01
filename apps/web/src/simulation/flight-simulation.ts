@@ -5,7 +5,7 @@ import { EnvironmentalSystem } from "./environmental-system";
 import { PropulsionSystem } from "./propulsion-system";
 
 export type SpawnPreset = "runway" | "parking" | "airborne";
-export interface FlightControls { pitch: number; roll: number; yaw: number; throttle: number; brake: number; flaps: number }
+export interface FlightControls { pitch: number; roll: number; yaw: number; throttle: number; brake: number; flaps: number; pitchTrim: number }
 export interface EnvironmentConfiguration {
   temperatureC: number; pressureHpa: number; windEastMps: number; windNorthMps: number; visibilityKm: number;
 }
@@ -24,7 +24,7 @@ export interface ControlSurfaceState {
 }
 
 export interface FlightSnapshot {
-  sequence: number; timestamp: number; position: Vec3; velocityRender: Vec3; orientation: FlightQuaternion;
+  sequence: number; timestamp: number; position: Vec3; velocityRender: Vec3; orientation: FlightQuaternion; pitchTrim: number;
   controlSurfaces: ControlSurfaceState; angularVelocityBody: Vec3; headingDeg: number; pitchDeg: number; bankDeg: number;
   speed: number; throttle: number; powered: boolean; paused: boolean; onGround: boolean; climbRate: number;
   liftN: number; dragN: number; thrustN: number;
@@ -109,7 +109,7 @@ export class FlightSimulation {
   readonly propulsion = new PropulsionSystem();
   get environment(): EnvironmentConfiguration { return this.environmentSystem.getSnapshot(); }
   get paused(): boolean { return this.pausedState; }
-  private controls: FlightControls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flaps: 0 };
+  private controls: FlightControls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flaps: 0, pitchTrim: 0 };
   private surfaceState: ControlSurfaceState = {
     elevatorRad: 0, leftAileronRad: 0, rightAileronRad: 0, rudderRad: 0,
     flapRad: 0, flapPosition: 0, flapTarget: 0
@@ -143,7 +143,8 @@ export class FlightSimulation {
       yaw: clamp(controls.yaw ?? this.controls.yaw, -1, 1),
       throttle: clamp(controls.throttle ?? this.controls.throttle, 0, 1),
       brake: clamp(controls.brake ?? this.controls.brake, 0, 1),
-      flaps: this.nearestFlapDetent(controls.flaps ?? this.controls.flaps)
+      flaps: this.nearestFlapDetent(controls.flaps ?? this.controls.flaps),
+      pitchTrim: clamp(controls.pitchTrim ?? this.controls.pitchTrim, -1, 1)
     };
   }
 
@@ -189,7 +190,7 @@ export class FlightSimulation {
     } : { x: 0, y: 0, z: 0 };
     this.orientation = orientationFromAttitude(0, preset === "airborne" ? this.configuration.trimAngleOfAttackRad : 0, 0);
     this.angularVelocity = { x: 0, y: 0, z: 0 };
-    this.controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flaps: 0 };
+    this.controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flaps: 0, pitchTrim: 0 };
     this.surfaceState = {
       elevatorRad: 0, leftAileronRad: 0, rightAileronRad: 0, rudderRad: 0,
       flapRad: 0, flapPosition: 0, flapTarget: 0
@@ -224,7 +225,7 @@ export class FlightSimulation {
     const surfaceConfig = this.configuration.controlSurfaces;
     this.surfaceState.elevatorRad = approach(
       this.surfaceState.elevatorRad,
-      -this.controls.pitch * surfaceConfig.elevatorMaxDeflectionRad,
+      -(this.controls.pitch + this.controls.pitchTrim * 0.4) * surfaceConfig.elevatorMaxDeflectionRad,
       surfaceConfig.elevatorRateRadPerSecond * step
     );
     this.surfaceState.leftAileronRad = approach(
@@ -410,6 +411,7 @@ export class FlightSimulation {
     return {
       sequence: this.sequence, timestamp,
       position: { ...this.position },
+      pitchTrim: this.controls.pitchTrim,
       velocityRender: { ...velocityRender },
       orientation: { ...this.orientation },
       controlSurfaces: { ...this.surfaceState },
