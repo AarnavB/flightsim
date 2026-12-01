@@ -135,6 +135,18 @@ export default function App() {
         current.brake = Math.max(current.brake, pad.buttons[6]?.value ?? 0);
         throttle.current = current.throttle;
       }
+      if (import.meta.env.DEV) {
+        const debugWindow = window as Window & {
+          __FLIGHTSIM_CONTROLS__?: ArcadeControls;
+          __FLIGHTSIM_KEYS__?: string[];
+          __FLIGHTSIM_FOCUSED__?: boolean;
+          __FLIGHTSIM_GAMEPAD__?: boolean;
+        };
+        debugWindow.__FLIGHTSIM_CONTROLS__ = { ...current };
+        debugWindow.__FLIGHTSIM_KEYS__ = Array.from(down);
+        debugWindow.__FLIGHTSIM_FOCUSED__ = focused;
+        debugWindow.__FLIGHTSIM_GAMEPAD__ = Boolean(pad);
+      }
       send({ type: "controls", controls: current });
     }, 16);
     return () => window.clearInterval(interval);

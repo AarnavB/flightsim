@@ -102,8 +102,14 @@ test("keyboard pitch and roll inputs change aircraft attitude in the documented 
   });
   const initial = await readAttitude();
   expect(initial).not.toBeNull();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("CANVAS");
 
   await page.keyboard.down("ArrowUp");
+  await page.waitForFunction(() => {
+    const debug = window as Window & { __FLIGHTSIM_CONTROLS__?: { pitch: number }; __FLIGHTSIM_FOCUSED__?: boolean };
+    return debug.__FLIGHTSIM_FOCUSED__ && (debug.__FLIGHTSIM_CONTROLS__?.pitch ?? 0) > 0.9;
+  }, { timeout: 1_500 });
+
   await page.waitForTimeout(700);
   await page.keyboard.up("ArrowUp");
   const afterPitch = await readAttitude();
