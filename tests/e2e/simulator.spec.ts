@@ -94,7 +94,7 @@ test("samples a continuous interpolated aircraft pose without forward/backward r
 test("keyboard pitch and roll inputs change aircraft attitude in the documented direction", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("SIMULATION START").selectOption("airborne");
-  await page.locator(".world-viewport canvas").click({ position: { x: 40, y: 40 } });
+  await page.locator(".world-viewport canvas").evaluate((canvas: HTMLCanvasElement) => canvas.focus());
   await page.waitForFunction(() => Boolean((window as Window & { __FLIGHTSIM_FRAME__?: unknown }).__FLIGHTSIM_FRAME__));
   const readAttitude = () => page.evaluate(() => {
     const pose = (window as Window & { __FLIGHTSIM_FRAME__?: { pitchDeg: number; bankDeg: number } }).__FLIGHTSIM_FRAME__;
