@@ -28,6 +28,8 @@ let lastTime = performance.now();
 let lastPublish = 0;
 let sequence = 0;
 
+self.postMessage({ type: "ready" });
+
 self.addEventListener("message", (event: MessageEvent<WorkerCommand>) => {
   const message = event.data;
   switch (message.type) {
@@ -47,7 +49,7 @@ self.addEventListener("message", (event: MessageEvent<WorkerCommand>) => {
     case "apu-failure": simulation.injectApuFailure(); break;
     case "environment": simulation.setEnvironment(message.environment); break;
     case "reset": simulation.reset(); clock.reset(); break;
-    case "spawn": simulation.setSpawn(message.preset); clock.clearAccumulator(); break;
+    case "spawn": simulation.setSpawn(message.preset); clock.reset(); break;
   }
 });
 

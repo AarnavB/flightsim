@@ -8,20 +8,21 @@ import { ArcadeCameraRig, type CameraMode } from "../components/ArcadeCameraRig"
 import { ArcadeAircraft } from "../components/ArcadeAircraft";
 import { RunwayEnvironment } from "../components/RunwayEnvironment";
 import type { ArcadeSnapshot } from "../simulation/arcade-flight";
+import type { SnapshotInterpolator } from "../simulation/snapshot-interpolator";
 import type { GraphicsProfile } from "../settings/profiles";
 
 const WORLD_ORIGIN = { latitude: 37.6213, longitude: -122.379, height: 0 };
 
 export function WorldScene(props: {
   profile: GraphicsProfile;
-  snapshot: ArcadeSnapshot | null;
+  interpolator: SnapshotInterpolator;
   cameraMode: CameraMode;
   onStats: (stats: StreamerStats) => void;
 }) {
   const { camera, gl } = useThree();
   const perspectiveCamera = camera as THREE.PerspectiveCamera;
   const [assets, setAssets] = useState<TileAsset[]>([]);
-  const snapshotRef = useRef(props.snapshot);
+  const presentation = useRef<ArcadeSnapshot | null>(null);
   const frame = useMemo(() => new LocalTangentFrame(WORLD_ORIGIN), []);
   const streamer = useMemo(
     () => new WorldStreamer(new ProceduralTerrainProvider(frame), frame, props.profile),
@@ -38,8 +39,6 @@ export function WorldScene(props: {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1
   }), []);
-
-  useEffect(() => { snapshotRef.current = props.snapshot; }, [props.snapshot]);
 
   useEffect(() => {
     const unsubscribe = streamer.subscribe(() => setAssets(streamer.getRenderableAssets()));
@@ -59,7 +58,10 @@ export function WorldScene(props: {
 
   const sampling = useMemo(() => ({ elapsed: 0, frames: 0 }), []);
   useFrame((_, delta) => {
-    const snapshot = snapshotRef.current;
+    // This parent callback runs before the aircraft/camera callbacks (priority -2).
+    // All presentation consumers therefore receive the exact same interpolated pose.
+    const snapshot = props.interpolator.sample(performance.now());
+    presentation.current = snapshot;
     if (snapshot) {
       anchor.set(snapshot.position.x, snapshot.position.y, snapshot.position.z);
       const heading = THREE.MathUtils.degToRad(snapshot.headingDeg);
@@ -68,11 +70,9 @@ export function WorldScene(props: {
         snapshot.climbRate,
         -Math.cos(heading) * snapshot.speed
       );
-      // Stage 1 retains its frustum / LOD / scheduler / cache. Its selection
-      // distance anchor follows the game aircraft in the existing local ENU frame.
       streamer.updateFrame(perspectiveCamera, { velocity: worldVelocity }, anchor);
     } else {
-      streamer.updateFrame(perspectiveCamera, { velocity: new THREE.Vector3() });
+      streamer.updateFrame(perspectiveCamera, { velocity: worldVelocity.set(0, 0, 0) });
     }
 
     sampling.frames += 1;
@@ -83,11 +83,11 @@ export function WorldScene(props: {
       sampling.frames = 0;
       props.onStats(streamer.getStats(fps, gl.info.render));
     }
-  });
+  }, -2);
 
   return (
     <>
-      <ArcadeCameraRig snapshot={props.snapshot} mode={props.cameraMode} />
+      <ArcadeCameraRig snapshotRef={presentation} mode={props.cameraMode} />
       <hemisphereLight args={["#d7e5e9", "#39463f", 1.35]} />
       <directionalLight
         position={[12_000, 18_000, 8_000]}
@@ -97,7 +97,7 @@ export function WorldScene(props: {
       />
       <fog attach="fog" args={["#b7c8ca", props.profile.maxDistance * 0.55, props.profile.maxDistance * 1.3]} />
       <RunwayEnvironment />
-      <ArcadeAircraft snapshot={props.snapshot} />
+      <ArcadeAircraft snapshotRef={presentation} />
       {assets.map((asset) => (
         <mesh
           key={asset.id}

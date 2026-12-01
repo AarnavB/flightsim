@@ -2,13 +2,13 @@ import { Canvas } from "@react-three/fiber";
 import * as THREE from "three";
 import type { GraphicsProfile } from "../settings/profiles";
 import type { StreamerStats } from "@flightsim/world-streaming";
-import type { ArcadeSnapshot } from "../simulation/arcade-flight";
 import type { CameraMode } from "./ArcadeCameraRig";
 import { WorldScene } from "../rendering/WorldScene";
+import type { SnapshotInterpolator } from "../simulation/snapshot-interpolator";
 
 export function WorldViewport(props: {
   profile: GraphicsProfile;
-  snapshot: ArcadeSnapshot | null;
+  interpolator: SnapshotInterpolator;
   cameraMode: CameraMode;
   onStats: (stats: StreamerStats) => void;
   onRendererReady: (ready: boolean) => void;
@@ -29,7 +29,7 @@ export function WorldViewport(props: {
       >
         <WorldScene
           profile={props.profile}
-          snapshot={props.snapshot}
+          interpolator={props.interpolator}
           cameraMode={props.cameraMode}
           onStats={props.onStats}
         />

@@ -3,33 +3,39 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { ArcadeSnapshot } from "../simulation/arcade-flight";
 
-/** Original procedural, game-only high-wing aircraft silhouette. */
-export function ArcadeAircraft({ snapshot }: { snapshot: ArcadeSnapshot | null }) {
+type SnapshotRef = { current: ArcadeSnapshot | null };
+
+/** Original procedural high-wing silhouette; presentation pose is supplied by the interpolator. */
+export function ArcadeAircraft({ snapshotRef }: { snapshotRef: SnapshotRef }) {
   const root = useRef<THREE.Group>(null);
   const propeller = useRef<THREE.Group>(null);
   const elevator = useRef<THREE.Group>(null);
   const ailerons = useRef<THREE.Group>(null);
+  const rotation = useRef(new THREE.Euler(0, 0, 0, "YXZ"));
+  const targetQuaternion = useRef(new THREE.Quaternion());
 
   useFrame((_, delta) => {
+    const snapshot = snapshotRef.current;
     if (!snapshot) return;
     if (root.current) {
-      const target = new THREE.Vector3(snapshot.position.x, snapshot.position.y, snapshot.position.z);
-      root.current.position.lerp(target, Math.min(1, delta * 8));
-      const targetRotation = new THREE.Euler(
+      // Do not add a second smoothing layer on top of timestamped interpolation.
+      root.current.position.set(snapshot.position.x, snapshot.position.y, snapshot.position.z);
+      // Aircraft model axes: forward=-Z, right=+X, down=-Y. A positive FRD
+      // bank (right wing down) is therefore a negative rotation around render Z.
+      rotation.current.set(
         THREE.MathUtils.degToRad(snapshot.pitchDeg),
         -THREE.MathUtils.degToRad(snapshot.headingDeg),
-        THREE.MathUtils.degToRad(snapshot.bankDeg),
+        -THREE.MathUtils.degToRad(snapshot.bankDeg),
         "YXZ"
       );
-      const q = new THREE.Quaternion().setFromEuler(targetRotation);
-      root.current.quaternion.slerp(q, Math.min(1, delta * 7));
+      root.current.quaternion.copy(targetQuaternion.current.setFromEuler(rotation.current));
     }
     if (propeller.current) {
       if (snapshot.powered) propeller.current.rotation.z += delta * (8 + snapshot.throttle * 42);
       else propeller.current.rotation.z += delta * 1.4;
     }
     if (elevator.current) elevator.current.rotation.x = -THREE.MathUtils.degToRad(snapshot.pitchDeg * 0.22);
-    if (ailerons.current) ailerons.current.rotation.z = THREE.MathUtils.degToRad(snapshot.bankDeg * 0.12);
+    if (ailerons.current) ailerons.current.rotation.z = -THREE.MathUtils.degToRad(snapshot.bankDeg * 0.12);
   });
 
   const white = "#dfe7e7";
@@ -39,7 +45,7 @@ export function ArcadeAircraft({ snapshot }: { snapshot: ArcadeSnapshot | null }
 
   return (
     <group ref={root} position={[0, 1.4, 420]}>
-      {/* Fuselage: original proportions for a stylised game aircraft, not a scale model. */}
+      {/* Fuselage: original proportions for a stylised high-wing aircraft, not a scale model. */}
       <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
         <capsuleGeometry args={[0.38, 5.4, 5, 16]} />
         <meshStandardMaterial color={white} roughness={0.55} metalness={0.12} />
@@ -48,7 +54,6 @@ export function ArcadeAircraft({ snapshot }: { snapshot: ArcadeSnapshot | null }
         <coneGeometry args={[0.37, 1.25, 18]} />
         <meshStandardMaterial color="#e8eeee" roughness={0.48} metalness={0.15} />
       </mesh>
-      {/* High-mounted wing and tail surfaces. */}
       <mesh position={[0, 0.72, 0.05]} castShadow receiveShadow>
         <boxGeometry args={[12.4, 0.2, 1.75]} />
         <meshStandardMaterial color={white} roughness={0.6} metalness={0.1} />
@@ -65,7 +70,6 @@ export function ArcadeAircraft({ snapshot }: { snapshot: ArcadeSnapshot | null }
         <boxGeometry args={[0.12, 0.72, 0.26]} />
         <meshStandardMaterial color="#9aadb5" roughness={0.55} />
       </mesh>
-      {/* Dark canopy and side windows are decorative geometry only. */}
       <mesh position={[0, 0.74, -1.25]} scale={[0.84, 0.57, 1.12]} castShadow>
         <sphereGeometry args={[1, 20, 14]} />
         <meshStandardMaterial color={glass} roughness={0.22} metalness={0.35} transparent opacity={0.88} />
@@ -78,7 +82,6 @@ export function ArcadeAircraft({ snapshot }: { snapshot: ArcadeSnapshot | null }
         <boxGeometry args={[0.62, 0.025, 0.92]} />
         <meshStandardMaterial color={glass} metalness={0.25} roughness={0.28} />
       </mesh>
-      {/* Aileron and elevator panels move with the arcade attitude. */}
       <group ref={ailerons}>
         <mesh position={[4.55, 0.62, 0.9]} rotation={[0.03, 0, 0]}>
           <boxGeometry args={[2.15, 0.055, 0.32]} />
@@ -95,7 +98,6 @@ export function ArcadeAircraft({ snapshot }: { snapshot: ArcadeSnapshot | null }
           <meshStandardMaterial color={trim} roughness={0.58} />
         </mesh>
       </group>
-      {/* Landing wheels are ornamental; ground handling is an arcade constraint. */}
       {[[-1.42, -0.7, 0.65], [1.42, -0.7, 0.65], [0, -0.55, -2.15]].map((p, index) => (
         <group key={index} position={p as [number, number, number]}>
           <mesh position={[0, 0.3, 0]} rotation={[0, 0, index === 2 ? 0.1 : -0.14]}>
@@ -108,7 +110,6 @@ export function ArcadeAircraft({ snapshot }: { snapshot: ArcadeSnapshot | null }
           </mesh>
         </group>
       ))}
-      {/* Propeller animation is visual feedback for the game's power switch. */}
       <group ref={propeller} position={[0, 0.2, -3.78]}>
         <mesh>
           <cylinderGeometry args={[0.11, 0.11, 0.28, 14]} />

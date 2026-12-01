@@ -11,11 +11,13 @@ import type { StreamerStats } from "@flightsim/world-streaming";
 import type { ArcadeControls, ArcadeSnapshot, SpawnPreset } from "./simulation/arcade-flight";
 import type { CameraMode } from "./components/ArcadeCameraRig";
 import { RESET_CAMERA_EVENT, cameraMotion } from "./camera/camera-motion";
+import { normalizeGamepadAxes, normalizeKeyboardAxes } from "./simulation/flight-controls";
+import { SnapshotInterpolator } from "./simulation/snapshot-interpolator";
 
-const DEADZONE = 0.14;
-const deadzone = (value: number) => Math.abs(value) < DEADZONE ? 0 : Math.sign(value) * (Math.abs(value) - DEADZONE) / (1 - DEADZONE);
-
-type WorkerMessage = { type: "snapshot"; snapshot: ArcadeSnapshot } | { type: "error"; message: string };
+type WorkerMessage =
+  | { type: "ready" }
+  | { type: "snapshot"; snapshot: ArcadeSnapshot }
+  | { type: "error"; message: string };
 
 export default function App() {
   const [profile, setProfile] = useState<GraphicsProfileName>("Medium");
@@ -33,17 +35,46 @@ export default function App() {
   const menusActive = useRef(false);
   menusActive.current = settings || debug;
   const throttle = useRef(0);
+  const lastHudUpdate = useRef(0);
   const cameraModes: CameraMode[] = ["cockpit", "chase", "orbit", "free"];
+  const snapshotInterpolator = useMemo(() => new SnapshotInterpolator(16), []);
 
   const worker = useMemo(() => new Worker(new URL("./simulation/arcade-flight.worker.ts", import.meta.url), { type: "module" }), []);
-  const send = useCallback((message: unknown) => worker.postMessage(message), [worker]);
+  const send = useCallback((message: unknown) => {
+    if (typeof message === "object" && message !== null && "type" in message) {
+      const type = (message as { type?: string }).type;
+      if (type === "reset" || type === "spawn") {
+        // A reset/spawn is a discontinuity, never interpolate from the old world pose.
+        snapshotInterpolator.clear();
+        setSnapshot(null);
+        lastHudUpdate.current = 0;
+      }
+    }
+    worker.postMessage(message);
+  }, [worker, snapshotInterpolator]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent<WorkerMessage>) => {
-      if (event.data.type === "snapshot") setSnapshot(event.data.snapshot);
-      else if (event.data.type === "error") setError(event.data.message);
+      if (event.data.type === "ready") {
+        snapshotInterpolator.clear();
+        setSnapshot(null);
+        lastHudUpdate.current = 0;
+      } else if (event.data.type === "snapshot") {
+        if (!snapshotInterpolator.push(event.data.snapshot)) return;
+        const now = performance.now();
+        // HUD and React state remain low-frequency; the renderer reads the buffer directly.
+        if (lastHudUpdate.current === 0 || now - lastHudUpdate.current >= 50) {
+          lastHudUpdate.current = now;
+          setSnapshot(event.data.snapshot);
+        }
+      } else if (event.data.type === "error") {
+        setError(event.data.message);
+      }
     };
-    const onError = () => setError("The arcade simulation worker reported an error.");
+    const onError = () => {
+      snapshotInterpolator.clear();
+      setError("The flight simulation worker reported an error.");
+    };
     worker.addEventListener("message", onMessage);
     worker.addEventListener("error", onError);
     return () => {
@@ -51,7 +82,7 @@ export default function App() {
       worker.removeEventListener("error", onError);
       worker.terminate();
     };
-  }, [worker]);
+  }, [worker, snapshotInterpolator]);
 
   useEffect(() => {
     let last = performance.now();
@@ -60,10 +91,9 @@ export default function App() {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const down = keys.current;
+      const keyboardAxes = normalizeKeyboardAxes(down, cameraMotion.sensitivity);
       const current: ArcadeControls = {
-        pitch: ((down.has("arrowup") ? 1 : 0) - (down.has("arrowdown") ? 1 : 0)) * cameraMotion.sensitivity,
-        roll: ((down.has("arrowright") ? 1 : 0) - (down.has("arrowleft") ? 1 : 0)) * cameraMotion.sensitivity,
-        yaw: ((down.has("d") ? 1 : 0) - (down.has("a") ? 1 : 0)) * cameraMotion.sensitivity,
+        ...keyboardAxes,
         throttle: throttle.current,
         brake: down.has(" ") ? 1 : 0
       };
@@ -74,9 +104,15 @@ export default function App() {
       const pads = navigator.getGamepads?.() ?? [];
       const pad = Array.from(pads).find((candidate) => candidate?.connected) ?? null;
       if (pad) {
-        current.roll = deadzone(pad.axes[0] ?? 0);
-        current.pitch = -deadzone(pad.axes[1] ?? 0);
-        current.yaw = deadzone(pad.axes[2] ?? 0);
+        // Standard Gamepad Y is positive when the stick is pulled back (nose-up).
+        const gamepadAxes = normalizeGamepadAxes(
+          pad.axes[0] ?? 0,
+          pad.axes[1] ?? 0,
+          pad.axes[2] ?? 0
+        );
+        current.roll = gamepadAxes.roll;
+        current.pitch = gamepadAxes.pitch;
+        current.yaw = gamepadAxes.yaw;
         const throttleAxis = pad.axes[5] ?? pad.axes[3];
         const throttleTrigger = pad.buttons[7]?.value;
         if (Number.isFinite(throttleAxis)) current.throttle = THREEClamp((throttleAxis + 1) / 2);
@@ -85,7 +121,7 @@ export default function App() {
         throttle.current = current.throttle;
       }
       send({ type: "controls", controls: current });
-    }, 33);
+    }, 16);
     return () => window.clearInterval(interval);
   }, [send]);
 
@@ -157,7 +193,7 @@ export default function App() {
       <section className="sim-stage">
         <WorldViewport
           profile={GRAPHICS_PROFILES[profile]}
-          snapshot={snapshot}
+          interpolator={snapshotInterpolator}
           cameraMode={cameraMode}
           onStats={setStats}
           onRendererReady={setRendererReady}
