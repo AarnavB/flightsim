@@ -122,6 +122,15 @@ describe("Stage 3 flight simulation core", () => {
     // Deterministic 40-second runway acceleration/rotation scenario.
     for (let i = 0; i < 4_800; i += 1) simulation.step(1 / 120);
     const final = simulation.getSnapshot();
+    console.log("TAKEOFF_DIAGNOSTIC", {
+      initial: { position: initial.position, airspeedKts: initial.airspeedKts, pitchDeg: initial.pitchDeg },
+      final: {
+        position: final.position, airspeedKts: final.airspeedKts, groundSpeedKts: final.groundSpeedKts,
+        pitchDeg: final.pitchDeg, angleOfAttackDeg: final.angleOfAttackDeg,
+        verticalSpeedFpm: final.verticalSpeedFpm, liftN: final.liftN, thrustN: final.thrustN,
+        dragN: final.dragN, controlSurfaces: final.controlSurfaces, angularVelocityBody: final.angularVelocityBody
+      }
+    });
 
     expect(final.thrustN).toBeGreaterThan(0);
     expect(final.liftN).toBeGreaterThan(0);
