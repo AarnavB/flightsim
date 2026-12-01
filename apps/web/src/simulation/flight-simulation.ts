@@ -4,7 +4,7 @@ import { StartupStateMachine, type StartupGuideSnapshot } from "./startup-state-
 import { EnvironmentalSystem } from "./environmental-system";
 import { PropulsionSystem } from "./propulsion-system";
 
-export type SpawnPreset = "runway" | "parking" | "airborne";
+export type SpawnPreset = "runway" | "parking" | "northgate" | "airborne";
 export interface FlightControls { pitch: number; roll: number; yaw: number; throttle: number; brake: number; flaps: number; pitchTrim: number }
 export interface EnvironmentConfiguration {
   temperatureC: number; pressureHpa: number; windEastMps: number; windNorthMps: number; visibilityKm: number;
@@ -180,6 +180,7 @@ export class FlightSimulation {
     this.pausedState = false;
     this.spawn = preset;
     this.position = preset === "parking" ? { x: 42, y: 1.4, z: 420 } :
+      preset === "northgate" ? { x: 0, y: 1.4, z: -7_580 } :
       preset === "airborne" ? { x: 0, y: 170, z: 0 } : { x: 0, y: 1.4, z: 420 };
     // Airborne test spawn is a trimmed, roughly 113-knot level-flight state.
     // Match body-Z velocity to the selected trim angle so the initial flight
