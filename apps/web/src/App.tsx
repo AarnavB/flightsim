@@ -288,6 +288,10 @@ export default function App() {
           onStats={setStats}
           onRendererReady={setRendererReady}
           onSceneryStatus={setSceneryStatus}
+          onCockpitAction={(action) => {
+            engineAudio.unlock();
+            send({ type: action });
+          }}
         />
         <FlightHud snapshot={snapshot} visible={hudVisible} />
         <NavigationPanel snapshot={snapshot} />
