@@ -5,7 +5,7 @@ import { LocalTangentFrame } from "@flightsim/geography";
 import { OfflineGeographicTerrainProvider, type SceneryFeatureCollection, type OfflineSceneryStatus } from "@flightsim/terrain";
 import { WorldStreamer, type StreamerStats, type TileAsset } from "@flightsim/world-streaming";
 import { ArcadeCameraRig, type CameraMode } from "../components/ArcadeCameraRig";
-import { ArcadeAircraft } from "../components/ArcadeAircraft";
+import { ArcadeAircraft, type CockpitAction } from "../components/ArcadeAircraft";
 import { TestCityEnvironment } from "../components/TestCityEnvironment";
 import { GeographicFeatureLayer } from "./GeographicFeatureLayer";
 import type { ArcadeSnapshot } from "../simulation/arcade-flight";
@@ -41,6 +41,7 @@ export function WorldScene(props: {
   cameraMode: CameraMode;
   onStats: (stats: StreamerStats) => void;
   onSceneryStatus: (status: OfflineSceneryStatus) => void;
+  onCockpitAction: (action: CockpitAction) => void;
 }) {
   const { camera, gl } = useThree();
   const perspectiveCamera = camera as THREE.PerspectiveCamera;
@@ -158,7 +159,7 @@ export function WorldScene(props: {
       {provider.getSceneryStatus() === "installed" ? (
         <GeographicFeatureLayer collection={features} frame={frame} terrain={provider} />
       ) : <TestCityEnvironment />}
-      <ArcadeAircraft snapshotRef={presentation} />
+      <ArcadeAircraft snapshotRef={presentation} onCockpitAction={props.onCockpitAction} />
       {assets.map((asset) => (
         <mesh
           key={asset.id}
