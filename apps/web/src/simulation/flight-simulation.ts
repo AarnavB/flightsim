@@ -27,7 +27,7 @@ export interface FlightSnapshot {
   sequence: number; timestamp: number; position: Vec3; velocityRender: Vec3; orientation: FlightQuaternion; pitchTrim: number;
   controlSurfaces: ControlSurfaceState; angularVelocityBody: Vec3; headingDeg: number; pitchDeg: number; bankDeg: number;
   speed: number; throttle: number; powered: boolean; paused: boolean; onGround: boolean; climbRate: number;
-  liftN: number; dragN: number; thrustN: number;
+  liftN: number; dragN: number; thrustN: number; brake: number; brakeForceN: number;
   spawn: SpawnPreset; droppedSteps: number; airspeedKts: number; groundSpeedKts: number;
   altitudeFt: number; verticalSpeedFpm: number; angleOfAttackDeg: number; sideslipDeg: number;
   stalled: boolean; densityKgM3: number; temperatureC: number; pressureHpa: number;
@@ -117,6 +117,7 @@ export class FlightSimulation {
   private lastLiftN = 0;
   private lastDragN = 0;
   private lastThrustN = 0;
+  private lastBrakeForceN = 0;
   private position: Vec3;
   private bodyVelocity: Vec3;
   private orientation: Quaternion = orientationFromAttitude(0, 0, 0);
@@ -199,6 +200,7 @@ export class FlightSimulation {
     this.lastLiftN = 0;
     this.lastDragN = 0;
     this.lastThrustN = 0;
+    this.lastBrakeForceN = 0;
     this.sequence = 0;
   }
 
@@ -219,7 +221,8 @@ export class FlightSimulation {
       surfaceState: { ...this.surfaceState },
       liftN: this.lastLiftN,
       dragN: this.lastDragN,
-      thrustN: this.lastThrustN
+      thrustN: this.lastThrustN,
+      brakeForceN: this.lastBrakeForceN
     };
     this.systems.update(step, this.controls.throttle);
 
@@ -290,7 +293,28 @@ export class FlightSimulation {
       powerW: engineState.state === "running" ? config.engine.maximumPowerW * engineState.powerFraction : 0
     };
     const thrust = this.propulsion.calculateThrust(config, engine, airspeed);
-    const groundFriction = this.position.y <= 1.401 ? Math.sign(this.bodyVelocity.x) * (28 + this.controls.brake * 1_900) : 0;
+    // Wheel braking acts opposite the horizontal ground track and only while
+    // supported by the runway. Convert the NED braking vector to body axes so
+    // heading/bank cannot turn wheel braking into an unintended side force.
+    const onRunway = this.position.y <= 1.401;
+    const groundVelocityNed = rotate(this.orientation, this.bodyVelocity);
+    const horizontalGroundSpeed = Math.hypot(groundVelocityNed.x, groundVelocityNed.y);
+    const maximumBrakeDeceleration = 4.2; // m/s², bounded educational test-sim value
+    const requestedBrakeForce = onRunway
+      ? config.massKg * maximumBrakeDeceleration * this.controls.brake
+      : 0;
+    // Do not let a large brake step reverse the aircraft at very low speed.
+    const brakeForceMagnitude = horizontalGroundSpeed > 1e-4
+      ? Math.min(requestedBrakeForce, config.massKg * horizontalGroundSpeed / step)
+      : 0;
+    const brakeForceNed = horizontalGroundSpeed > 1e-4
+      ? {
+          x: -groundVelocityNed.x / horizontalGroundSpeed * brakeForceMagnitude,
+          y: -groundVelocityNed.y / horizontalGroundSpeed * brakeForceMagnitude,
+          z: 0
+        }
+      : { x: 0, y: 0, z: 0 };
+    const brakeForceBody = inverseRotate(this.orientation, brakeForceNed);
     const elevator = -this.surfaceState.elevatorRad / surfaceConfig.elevatorMaxDeflectionRad;
     const aileron = (this.surfaceState.leftAileronRad - this.surfaceState.rightAileronRad) /
       (2 * surfaceConfig.aileronMaxDeflectionRad);
@@ -338,7 +362,7 @@ export class FlightSimulation {
 
     const gravityBody = inverseRotate(this.orientation, { x: 0, y: 0, z: GRAVITY });
     const coriolis = cross(this.angularVelocity, this.bodyVelocity);
-    const forceBody = add(aerodynamic, { x: thrust - groundFriction, y: 0, z: 0 });
+    const forceBody = add(aerodynamic, add({ x: thrust, y: 0, z: 0 }, brakeForceBody));
     const accelerationBody = add(
       scale(forceBody, 1 / config.massKg),
       add(gravityBody, scale(coriolis, -1))
@@ -371,12 +395,13 @@ export class FlightSimulation {
     this.lastLiftN = Math.abs(liftMagnitude);
     this.lastDragN = dragMagnitude;
     this.lastThrustN = thrust;
+    this.lastBrakeForceN = brakeForceMagnitude;
 
     const surfaceValues = Object.values(this.surfaceState);
     if (!finiteVector(this.position) || !finiteVector(this.bodyVelocity) ||
         !finiteVector(this.angularVelocity) || !finiteQuaternion(this.orientation) ||
         !surfaceValues.every(Number.isFinite) ||
-        ![this.lastLiftN, this.lastDragN, this.lastThrustN].every(Number.isFinite)) {
+        ![this.lastLiftN, this.lastDragN, this.lastThrustN, this.lastBrakeForceN].every(Number.isFinite)) {
       // Fail closed: never publish a corrupt pose. Hold the last finite state and
       // pause for diagnosis instead of allowing NaNs to reach the renderer.
       this.position = previousState.position;
@@ -387,6 +412,7 @@ export class FlightSimulation {
       this.lastLiftN = previousState.liftN;
       this.lastDragN = previousState.dragN;
       this.lastThrustN = previousState.thrustN;
+      this.lastBrakeForceN = previousState.brakeForceN;
       this.pausedState = true;
       this.controls = {
         pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0,
@@ -420,6 +446,8 @@ export class FlightSimulation {
       liftN: this.lastLiftN,
       dragN: this.lastDragN,
       thrustN: this.lastThrustN,
+      brake: this.controls.brake,
+      brakeForceN: this.lastBrakeForceN,
       headingDeg: attitude.heading * RAD_TO_DEG,
       pitchDeg: attitude.pitch * RAD_TO_DEG,
       bankDeg: attitude.roll * RAD_TO_DEG,
