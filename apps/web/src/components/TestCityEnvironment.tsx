@@ -64,6 +64,71 @@ function CityBuildings() {
   );
 }
 
+function RunwayMarkingInstances({ centerZ, width, length, dashCount }: {
+  centerZ: number;
+  width: number;
+  length: number;
+  dashCount: number;
+}) {
+  const centerMarksRef = useRef<THREE.InstancedMesh>(null);
+  const thresholdMarksRef = useRef<THREE.InstancedMesh>(null);
+  const centerMarks = useMemo(() => Array.from({ length: dashCount }, (_, index) => ({
+    x: 0,
+    y: 0.095,
+    z: centerZ + (index - (dashCount - 1) / 2) * 72,
+    width: 0.55,
+    height: 0.025,
+    depth: 33
+  })), [centerZ, dashCount]);
+  const thresholdMarks = useMemo(() => [-1, 1].flatMap(side =>
+    Array.from({ length: 8 }, (_, index) => ({
+      x: (index - 3.5) * (width / 10),
+      y: 0.10,
+      z: centerZ + side * (length / 2 - 65),
+      width: 1.5,
+      height: 0.025,
+      depth: 22
+    }))
+  ), [centerZ, width, length]);
+
+  useLayoutEffect(() => {
+    const object = new THREE.Object3D();
+    if (centerMarksRef.current) {
+      centerMarks.forEach((mark, index) => {
+        object.position.set(mark.x, mark.y, mark.z);
+        object.scale.set(mark.width, mark.height, mark.depth);
+        object.updateMatrix();
+        centerMarksRef.current!.setMatrixAt(index, object.matrix);
+      });
+      centerMarksRef.current.instanceMatrix.needsUpdate = true;
+      centerMarksRef.current.computeBoundingSphere();
+    }
+    if (thresholdMarksRef.current) {
+      thresholdMarks.forEach((mark, index) => {
+        object.position.set(mark.x, mark.y, mark.z);
+        object.scale.set(mark.width, mark.height, mark.depth);
+        object.updateMatrix();
+        thresholdMarksRef.current!.setMatrixAt(index, object.matrix);
+      });
+      thresholdMarksRef.current.instanceMatrix.needsUpdate = true;
+      thresholdMarksRef.current.computeBoundingSphere();
+    }
+  }, [centerMarks, thresholdMarks]);
+
+  return (
+    <>
+      <instancedMesh ref={centerMarksRef} args={[undefined, undefined, centerMarks.length]}>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial color="#e8e8dc" roughness={0.75} />
+      </instancedMesh>
+      <instancedMesh ref={thresholdMarksRef} args={[undefined, undefined, thresholdMarks.length]}>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial color="#f0f0e8" roughness={0.7} />
+      </instancedMesh>
+    </>
+  );
+}
+
 function Airport({ airportIndex }: { airportIndex: 0 | 1 }) {
   const airport = TEST_AIRPORTS[airportIndex];
   const large = airportIndex === 1;
@@ -86,22 +151,7 @@ function Airport({ airportIndex }: { airportIndex: 0 | 1 }) {
           <meshStandardMaterial color="#e5e8df" roughness={0.75} />
         </mesh>
       ))}
-      {Array.from({ length: dashCount }, (_, index) => (
-        <mesh key={"center-" + index} position={[0, 0.095, centerZ + (index - (dashCount - 1) / 2) * 72]}>
-          <boxGeometry args={[0.55, 0.025, 33]} />
-          <meshStandardMaterial color="#e8e8dc" roughness={0.75} />
-        </mesh>
-      ))}
-      {[-1, 1].map(side => (
-        <group key={"threshold-" + side}>
-          {Array.from({ length: 8 }, (_, index) => (
-            <mesh key={index} position={[(index - 3.5) * (width / 10), 0.10, centerZ + side * (length / 2 - 65)]}>
-              <boxGeometry args={[1.5, 0.025, 22]} />
-              <meshStandardMaterial color="#f0f0e8" roughness={0.7} />
-            </mesh>
-          ))}
-        </group>
-      ))}
+      <RunwayMarkingInstances centerZ={centerZ} width={width} length={length} dashCount={dashCount} />
       <mesh position={[terminalX * 0.42, -0.015, terminalZ - 100]}>
         <boxGeometry args={[24, 0.16, 520]} />
         <meshStandardMaterial color="#424e55" roughness={0.9} />
