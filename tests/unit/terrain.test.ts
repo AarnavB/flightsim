@@ -119,7 +119,7 @@ describe("offline geographic terrain provider", () => {
     const provider = new OfflineGeographicTerrainProvider(frame);
     const request = {
       tileId: "4/3/7",
-      bounds: { south: 1.5, west: 1.5, north: 2.5, east: 2.5 },
+      bounds: { south: 1.999, west: 1.999, north: 2.001, east: 2.001 },
       origin: frame.origin,
       segments: 4
     };
