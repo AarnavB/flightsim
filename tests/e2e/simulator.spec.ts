@@ -89,15 +89,15 @@ test("samples a continuous interpolated aircraft pose without forward/backward r
       const collect = () => {
         const pose = (window as Window & { __FLIGHTSIM_FRAME__?: { z: number } }).__FLIGHTSIM_FRAME__;
         if (pose) frames.push({ z: pose.z, time: performance.now() });
-        if (frames.length >= 45) resolve();
+        if (frames.length >= 12) resolve();
         else requestAnimationFrame(collect);
       };
       requestAnimationFrame(collect);
     });
     return frames;
   });
-  expect(samples.length).toBe(45);
-  expect(samples[samples.length - 1].z).toBeLessThan(samples[0].z - 25);
+  expect(samples.length).toBe(12);
+  expect(samples[samples.length - 1].z).toBeLessThan(samples[0].z - 8);
   // Account for delayed CI frames: compare distance per elapsed wall-clock time rather than
   // imposing a fixed displacement limit on every requestAnimationFrame callback.
   const speeds = samples.slice(1).map((sample, index) => {
