@@ -115,15 +115,22 @@ describe("Stage 3 flight simulation core", () => {
   it("lifts off from the runway through integrated thrust and aerodynamic forces", () => {
     const simulation = new FlightSimulation(C172P_CONFIGURATION, "runway");
     prepareEngine(simulation);
-    simulation.setControls({ throttle: 1, pitch: 0.3 });
     const initial = simulation.getSnapshot();
     expect(initial.onGround).toBe(true);
 
-    // Deterministic 40-second runway acceleration/rotation scenario.
-    for (let i = 0; i < 4_800; i += 1) simulation.step(1 / 120);
+    // Build speed first, then rotate once the aircraft has energy to climb.
+    let rotated = false;
+    for (let i = 0; i < 4_800; i += 1) {
+      const controls = rotated
+        ? { throttle: 1, pitch: 0.3 }
+        : { throttle: 1, pitch: 0 };
+      simulation.setControls(controls);
+      if (!rotated && simulation.getSnapshot().groundSpeedKts >= 80) rotated = true;
+      simulation.step(1 / 120);
+    }
     const final = simulation.getSnapshot();
     console.log("TAKEOFF_DIAGNOSTIC", {
-      initial: { position: initial.position, airspeedKts: initial.airspeedKts, pitchDeg: initial.pitchDeg },
+      rotated,
       final: {
         position: final.position, airspeedKts: final.airspeedKts, groundSpeedKts: final.groundSpeedKts,
         pitchDeg: final.pitchDeg, angleOfAttackDeg: final.angleOfAttackDeg,
@@ -176,9 +183,15 @@ describe("Stage 3 flight simulation core", () => {
 
   it("does not develop an uncommanded nose-down or rolling motion from trimmed flight", () => {
     const simulation = new FlightSimulation(C172P_CONFIGURATION, "airborne");
+    prepareEngine(simulation);
+    simulation.setControls({ throttle: 0.85 });
     const initial = simulation.getSnapshot();
     for (let i = 0; i < 600; i += 1) simulation.step(1 / 120);
     const final = simulation.getSnapshot();
+    console.log("TRIM_DIAGNOSTIC", {
+      initial: { pitch: initial.pitchDeg, aoa: initial.angleOfAttackDeg, airspeed: initial.airspeedKts, verticalSpeed: initial.verticalSpeedFpm },
+      final: { pitch: final.pitchDeg, aoa: final.angleOfAttackDeg, airspeed: final.airspeedKts, verticalSpeed: final.verticalSpeedFpm, bank: final.bankDeg, angularVelocity: final.angularVelocityBody }
+    });
     expect(final.pitchDeg).toBeGreaterThan(initial.pitchDeg - 2.5);
     expect(final.pitchDeg).toBeLessThan(initial.pitchDeg + 2.5);
     expect(Math.abs(final.bankDeg)).toBeLessThan(2);
