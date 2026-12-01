@@ -52,7 +52,10 @@ export default function App() {
 
   useEffect(() => () => engineAudio.dispose(), [engineAudio]);
   useEffect(() => {
-    if (!snapshot) return;
+    if (!snapshot) {
+      engineAudio.update("off", 0, 0, 0);
+      return;
+    }
     engineAudio.update(
       snapshot.systems.engine.state,
       snapshot.systems.engine.rpm,
