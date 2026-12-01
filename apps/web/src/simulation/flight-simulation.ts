@@ -45,6 +45,10 @@ const RAD_TO_DEG = 180 / Math.PI;
 
 const clamp = (value: number, low: number, high: number): number =>
   Number.isFinite(value) ? Math.max(low, Math.min(high, value)) : 0;
+const smoothstep = (edge0: number, edge1: number, value: number): number => {
+  const t = clamp((value - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 const add = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
 const scale = (v: Vec3, k: number): Vec3 => ({ x: v.x * k, y: v.y * k, z: v.z * k });
 const dot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z;
@@ -176,8 +180,11 @@ export class FlightSimulation {
     this.spawn = preset;
     this.position = preset === "parking" ? { x: 42, y: 1.4, z: 420 } :
       preset === "airborne" ? { x: 0, y: 170, z: 0 } : { x: 0, y: 1.4, z: 420 };
-    this.bodyVelocity = preset === "airborne" ? { x: 46, y: 0, z: 4.2 } : { x: 0, y: 0, z: 0 };
-    this.orientation = orientationFromAttitude(0, preset === "airborne" ? 0.04 : 0, 0);
+    // Airborne test spawn is a trimmed, roughly 113-knot level-flight state.
+    // Body-FRD down velocity matches the pitched attitude so the initial flight
+    // path is level instead of beginning in an artificial descent.
+    this.bodyVelocity = preset === "airborne" ? { x: 58, y: 0, z: 3.2 } : { x: 0, y: 0, z: 0 };
+    this.orientation = orientationFromAttitude(0, preset === "airborne" ? this.configuration.trimAngleOfAttackRad : 0, 0);
     this.angularVelocity = { x: 0, y: 0, z: 0 };
     this.controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flaps: 0 };
     this.surfaceState = {
@@ -256,7 +263,9 @@ export class FlightSimulation {
     const flapPosition = this.surfaceState.flapPosition;
     const rawCl = 5.1 * alpha + surfaceConfig.flapLiftCoefficientIncrement * flapPosition;
     const stallAlpha = 0.27;
-    const stallBlend = clamp((Math.abs(alpha) - stallAlpha) / 0.22, 0, 1);
+    // Smoothly blend into the post-stall lift reduction instead of switching
+    // abruptly at one angle. The threshold is an approximation, not a POH value.
+    const stallBlend = smoothstep(stallAlpha, stallAlpha + 0.22, Math.abs(alpha));
     const cl = clamp(rawCl, -0.85, 1.35) * (1 - 0.38 * stallBlend);
     const inducedDrag = cl * cl / (Math.PI * 0.82 * aspectRatio);
     const parasiteDrag = 0.032;
@@ -277,7 +286,6 @@ export class FlightSimulation {
     };
     const thrust = this.propulsion.calculateThrust(config, engine, airspeed);
     const groundFriction = this.position.y <= 1.401 ? Math.sign(this.bodyVelocity.x) * (28 + this.controls.brake * 1_900) : 0;
-    const controlAuthority = clamp(qbar / 850, 0, 1.25);
     const elevator = -this.surfaceState.elevatorRad / surfaceConfig.elevatorMaxDeflectionRad;
     const aileron = (this.surfaceState.leftAileronRad - this.surfaceState.rightAileronRad) /
       (2 * surfaceConfig.aileronMaxDeflectionRad);
@@ -285,21 +293,32 @@ export class FlightSimulation {
     const p = this.angularVelocity.x;
     const q = this.angularVelocity.y;
     const r = this.angularVelocity.z;
+    // Aerodynamic damping derivatives use non-dimensional body rates. The old
+    // raw-rad/s coefficients made roll damping depend on the integrator step and
+    // multiplied every moment by a second, unrelated dynamic-pressure gain.
+    const rateReferenceSpeed = Math.max(12, airspeed);
+    const pHat = p * config.wingSpanM / (2 * rateReferenceSpeed);
+    const qHat = q * config.meanChordM / (2 * rateReferenceSpeed);
+    const rHat = r * config.wingSpanM / (2 * rateReferenceSpeed);
     const rollMoment = qbar * config.wingAreaM2 * config.wingSpanM *
-      (0.075 * aileron - 0.08 * beta - 0.22 * p);
-    // Elevator authority must overcome the static angle-of-attack restoring moment
-    // at normal manoeuvring inputs; 0.065 made even full nose-up input pitch down.
+      (0.075 * aileron - 0.08 * beta - 1.4 * pHat);
+    // Static stability is referenced to the aircraft's trimmed AoA, not zero AoA.
+    // That prevents a stable level-flight state from receiving a constant nose-down
+    // moment every time the pilot releases the elevator.
     const pitchMoment = qbar * config.wingAreaM2 * config.meanChordM *
-      (0.42 * elevator - 0.92 * alpha - 0.48 * q - 0.055 * flapPosition);
+      (0.42 * elevator - 0.92 * (alpha - config.trimAngleOfAttackRad) - 24 * qHat - 0.055 * flapPosition);
     const yawMoment = qbar * config.wingAreaM2 * config.wingSpanM *
-      (0.032 * rudder - 0.14 * beta - 0.30 * r);
+      (0.032 * rudder - 0.14 * beta - 2.4 * rHat);
     const inertia = config.inertiaKgM2;
     const angularAcceleration = {
       x: (rollMoment + (inertia.pitch - inertia.yaw) * q * r) / inertia.roll,
       y: (pitchMoment + (inertia.yaw - inertia.roll) * p * r) / inertia.pitch,
       z: (yawMoment + (inertia.roll - inertia.pitch) * p * q) / inertia.yaw
     };
-    this.angularVelocity = add(this.angularVelocity, scale(angularAcceleration, step * controlAuthority));
+    // Dynamic pressure is already present in the aerodynamic moments. Applying a
+    // second control-authority multiplier here double-counts airspeed and distorts
+    // both pilot input and natural stability/damping.
+    this.angularVelocity = add(this.angularVelocity, scale(angularAcceleration, step));
 
     // Exponential-map quaternion integration preserves body-rate rotation
     // over this fixed step without reconstructing the state from Euler angles.
@@ -404,7 +423,10 @@ export class FlightSimulation {
       spawn: this.spawn, droppedSteps: this.droppedSteps,
       airspeedKts: airspeedMps * METRES_PER_SECOND_TO_KNOTS * Math.sqrt(density / 1.225),
       groundSpeedKts: groundSpeed * METRES_PER_SECOND_TO_KNOTS,
-      altitudeFt: this.position.y * METRES_TO_FEET,
+      // Report height above the synthetic runway reference. The aircraft origin
+      // sits 1.4 m above the ground at rest, so using raw Y displayed ~4.6 ft
+      // before the aircraft had actually climbed.
+      altitudeFt: Math.max(0, this.position.y - 1.4) * METRES_TO_FEET,
       verticalSpeedFpm: velocityRender.y * METRES_TO_FEET * 60,
       angleOfAttackDeg: alpha * RAD_TO_DEG,
       sideslipDeg: beta * RAD_TO_DEG, stalled, densityKgM3: density,
