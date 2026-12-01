@@ -106,7 +106,7 @@ export function ArcadeCameraRig({ snapshotRef, mode }: { snapshotRef: SnapshotRe
     }
 
     if (mode === "cockpit") {
-      localOffset.current.set(0, 0.72, -0.45).applyQuaternion(orientation.current);
+      localOffset.current.set(0, 0.78, -0.34).applyQuaternion(orientation.current);
       desiredPosition.current.copy(targetPosition.current).add(localOffset.current);
       lookTarget.current.copy(desiredPosition.current).addScaledVector(forward.current, 45);
       camera.position.copy(desiredPosition.current);
