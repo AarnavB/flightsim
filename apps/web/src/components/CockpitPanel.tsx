@@ -10,6 +10,7 @@ export interface CockpitPanelProps {
   onStartEngine: () => void;
   onShutdownEngine: () => void;
   onThrottleChange: (value: number) => void;
+  onPitchTrimChange: (value: number) => void;
 }
 
 export function CockpitPanel(props: CockpitPanelProps) {
@@ -57,6 +58,18 @@ export function CockpitPanel(props: CockpitPanelProps) {
           value={props.snapshot?.throttle ?? 0}
           onChange={event => props.onThrottleChange(Number(event.target.value))}
           aria-label="Simulated engine throttle"
+        />
+      </label>
+      <label className="cockpit-throttle cockpit-trim">
+        <span>ELEVATOR TRIM</span><b>{Math.round((props.snapshot?.pitchTrim ?? 0) * 100)}%</b>
+        <input
+          type="range"
+          min="-1"
+          max="1"
+          step="0.01"
+          value={props.snapshot?.pitchTrim ?? 0}
+          onChange={event => props.onPitchTrimChange(Number(event.target.value))}
+          aria-label="Simulated elevator trim"
         />
       </label>
     </aside>
