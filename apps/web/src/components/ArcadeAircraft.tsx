@@ -157,6 +157,35 @@ export function ArcadeAircraft({ snapshotRef }: { snapshotRef: SnapshotRef }) {
         </mesh>
       </group>
 
+      {/* Simplified cockpit interior: procedural gauges and yoke, intentionally not a real panel layout. */}
+      <mesh position={[0, 0.34, -1.05]} rotation={[0.08, 0, 0]} castShadow>
+        <boxGeometry args={[2.3, 0.56, 0.18]} />
+        <meshStandardMaterial color="#303c42" roughness={0.76} metalness={0.16} />
+      </mesh>
+      {[-0.78, -0.39, 0, 0.39, 0.78].map((x, index) => (
+        <group key={"cockpit-gauge-" + index} position={[x, 0.43, -0.94]}>
+          <mesh>
+            <torusGeometry args={[0.105, 0.012, 7, 28]} />
+            <meshStandardMaterial color="#8a9999" metalness={0.65} roughness={0.38} />
+          </mesh>
+          <mesh position={[0, 0, 0.002]}>
+            <circleGeometry args={[0.092, 28]} />
+            <meshStandardMaterial color="#111d25" roughness={0.56} />
+          </mesh>
+          <mesh position={[0, 0, 0.008]} rotation={[0, 0, -0.7 + index * 0.27]}>
+            <boxGeometry args={[0.008, 0.068, 0.006]} />
+            <meshBasicMaterial color="#b5d1c8" />
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[0, 0.17, -0.77]}>
+        <torusGeometry args={[0.235, 0.024, 8, 32]} />
+        <meshStandardMaterial color="#26343a" roughness={0.48} metalness={0.42} />
+      </mesh>
+      <mesh position={[0, 0.04, -0.78]}>
+        <boxGeometry args={[0.07, 0.28, 0.07]} />
+        <meshStandardMaterial color="#48585f" metalness={0.45} roughness={0.5} />
+      </mesh>
       <mesh position={[0, 0.74, -1.25]} scale={[0.84, 0.57, 1.12]} castShadow>
         <sphereGeometry args={[1, 20, 14]} />
         <meshStandardMaterial color={glass} roughness={0.22} metalness={0.35} transparent opacity={0.88} />
