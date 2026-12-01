@@ -58,7 +58,7 @@ export const C172P_CONFIGURATION: AircraftConfiguration = {
   wingSpanM: 10.97,
   meanChordM: 1.49,
   aspectRatio: 7.43,
-  trimAngleOfAttackRad: 0.055,
+  trimAngleOfAttackRad: 0.07,
   inertiaKgM2: { roll: 1_280, pitch: 1_820, yaw: 2_650 },
   controlSurfaces: {
     elevatorMaxDeflectionRad: 0.35, elevatorRateRadPerSecond: 1.2,
