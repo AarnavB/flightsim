@@ -37,7 +37,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [cameraMode, setCameraMode] = useState<CameraMode>("cockpit");
   const [hudVisible, setHudVisible] = useState(true);
-  const [guideVisible, setGuideVisible] = useState(true);
+  const [guideVisible, setGuideVisible] = useState(false);
   const keys = useRef(new Set<string>());
   const windowFocused = useRef(true);
   const menusActive = useRef(false);
