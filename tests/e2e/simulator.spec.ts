@@ -68,6 +68,48 @@ test("drives engine readiness from cockpit console switches", async ({ page }) =
   await expect(cockpit.getByRole("button", { name: "ENGINE RUNNING" })).toBeVisible();
 });
 
+test("keyboard bindings adjust elevator trim and flap detents", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("SIMULATION START").selectOption("airborne");
+  await page.locator(".world-viewport canvas").evaluate((canvas: HTMLCanvasElement) => canvas.focus());
+  const readControls = () => page.evaluate(() => {
+    const controls = (window as Window & { __FLIGHTSIM_CONTROLS__?: { pitchTrim: number; flaps: number } }).__FLIGHTSIM_CONTROLS__;
+    return controls ? { pitchTrim: controls.pitchTrim, flaps: controls.flaps } : null;
+  });
+  await page.waitForFunction(() => Boolean((window as Window & { __FLIGHTSIM_CONTROLS__?: unknown }).__FLIGHTSIM_CONTROLS__));
+
+  await page.keyboard.down("PageUp");
+  await page.waitForTimeout(400);
+  await page.keyboard.up("PageUp");
+  const trimUp = await readControls();
+  expect(trimUp!.pitchTrim).toBeGreaterThan(0);
+
+  await page.keyboard.down("PageDown");
+  await page.waitForTimeout(700);
+  await page.keyboard.up("PageDown");
+  const trimDown = await readControls();
+  expect(trimDown!.pitchTrim).toBeLessThan(trimUp!.pitchTrim);
+
+  await page.keyboard.press("]");
+  await expect.poll(async () => (await readControls())?.flaps ?? 0).toBeGreaterThan(0);
+  await page.keyboard.press("[");
+  await expect.poll(async () => (await readControls())?.flaps ?? 1).toBe(0);
+});
+
+test("cockpit wheel-brake button holds braking input only while pressed", async ({ page }) => {
+  await page.goto("/");
+  const brake = page.getByRole("button", { name: "Hold to apply wheel brakes" });
+  await brake.hover();
+  await page.mouse.down();
+  await expect.poll(() => page.evaluate(() => {
+    return (window as Window & { __FLIGHTSIM_CONTROLS__?: { brake: number } }).__FLIGHTSIM_CONTROLS__?.brake ?? 0;
+  })).toBe(1);
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => {
+    return (window as Window & { __FLIGHTSIM_CONTROLS__?: { brake: number } }).__FLIGHTSIM_CONTROLS__?.brake ?? 1;
+  })).toBe(0);
+});
+
 test("changes spawn and pauses the simulation", async ({ page }) => {
   await page.goto("/");
   const spawn = page.getByLabel("SIMULATION START");
