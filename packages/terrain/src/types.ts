@@ -5,6 +5,12 @@ export interface TerrainRequest {
   bounds: { south: number; west: number; north: number; east: number };
   origin: { latitude: number; longitude: number; height: number };
   segments: number;
+  /** Row-major terrain samples for this requested tile; no-data uses -32768. */
+  heightSamples?: Float32Array;
+  /** NLCD class codes aligned one-to-one with heightSamples; 0 means unclassified. */
+  landCoverSamples?: Uint8Array;
+  /** Height of sea level relative to the unchanged scene origin. */
+  seaLevelRelativeMeters?: number;
 }
 
 export interface TerrainPayload {
@@ -12,6 +18,8 @@ export interface TerrainPayload {
   positions: Float32Array;
   uvs: Float32Array;
   indices: Uint32Array;
+  /** Optional linear-RGB vertex colours, one RGB triplet per vertex. */
+  colors?: Float32Array;
 }
 
 export interface TerrainProvider {

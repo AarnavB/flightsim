@@ -6,7 +6,7 @@ interface WorkerResponse extends Partial<TerrainPayload> {
   error?: string;
 }
 
-/** Dedicated cancellable worker per request; concurrency is bounded by the scheduler. */
+/** Cancellable worker client; WorldStreamer bounds concurrency before requests reach it. */
 export class TerrainWorkerClient {
   private readonly workers = new Set<Worker>();
 
@@ -25,8 +25,10 @@ export class TerrainWorkerClient {
     return new Promise((resolve, reject) => {
       const worker = new Worker(new URL("./terrain.worker.ts", import.meta.url), { type: "module" });
       this.workers.add(worker);
-
+      let finished = false;
       const finish = () => {
+        if (finished) return;
+        finished = true;
         signal.removeEventListener("abort", abort);
         worker.terminate();
         this.workers.delete(worker);
@@ -47,7 +49,11 @@ export class TerrainWorkerClient {
         finish();
         reject(new Error(event.message || "Terrain worker failed."));
       };
-      worker.postMessage(request);
+
+      const transfer: Transferable[] = [];
+      if (request.heightSamples) transfer.push(request.heightSamples.buffer as ArrayBuffer);
+      if (request.landCoverSamples) transfer.push(request.landCoverSamples.buffer as ArrayBuffer);
+      worker.postMessage(request, transfer);
     });
   }
 

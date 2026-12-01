@@ -3,10 +3,12 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { ArcadeSnapshot } from "../simulation/arcade-flight";
 import { RESET_CAMERA_EVENT } from "../camera/camera-motion";
+import { setAircraftModelOrientation } from "../rendering/aircraft-orientation";
 
 export type CameraMode = "cockpit" | "chase" | "orbit" | "free";
+type SnapshotRef = { current: ArcadeSnapshot | null };
 
-export function ArcadeCameraRig({ snapshot, mode }: { snapshot: ArcadeSnapshot | null; mode: CameraMode }) {
+export function ArcadeCameraRig({ snapshotRef, mode }: { snapshotRef: SnapshotRef; mode: CameraMode }) {
   const { camera, gl } = useThree();
   const keys = useRef(new Set<string>());
   const orbit = useRef({ azimuth: 0, elevation: 0.28, distance: 30 });
@@ -22,6 +24,7 @@ export function ArcadeCameraRig({ snapshot, mode }: { snapshot: ArcadeSnapshot |
   const localOffset = useRef(new THREE.Vector3());
   const orientation = useRef(new THREE.Quaternion());
   const rotation = useRef(new THREE.Euler(0, 0, 0, "YXZ"));
+  const movement = useRef(new THREE.Vector3());
 
   useEffect(() => {
     const element = gl.domElement;
@@ -89,31 +92,24 @@ export function ArcadeCameraRig({ snapshot, mode }: { snapshot: ArcadeSnapshot |
   }, [gl, mode]);
 
   useFrame((_, delta) => {
+    const snapshot = snapshotRef.current;
     if (!snapshot) return;
     const dt = Math.min(delta, 0.05);
     targetPosition.current.set(snapshot.position.x, snapshot.position.y, snapshot.position.z);
-    rotation.current.set(
-      THREE.MathUtils.degToRad(snapshot.pitchDeg),
-      -THREE.MathUtils.degToRad(snapshot.headingDeg),
-      THREE.MathUtils.degToRad(snapshot.bankDeg),
-      "YXZ"
-    );
-    orientation.current.setFromEuler(rotation.current);
+    setAircraftModelOrientation(orientation.current, snapshot.orientation);
     forward.current.set(0, 0, -1).applyQuaternion(orientation.current).normalize();
     up.current.set(0, 1, 0).applyQuaternion(orientation.current).normalize();
 
     if (initializedMode.current !== mode) {
       initializedMode.current = mode;
-      if (mode === "free") {
-        freePose.current.position.copy(camera.position);
-      }
+      if (mode === "free") freePose.current.position.copy(camera.position);
     }
 
     if (mode === "cockpit") {
-      localOffset.current.set(0, 0.72, -0.45).applyQuaternion(orientation.current);
+      localOffset.current.set(0, 0.78, -0.34).applyQuaternion(orientation.current);
       desiredPosition.current.copy(targetPosition.current).add(localOffset.current);
       lookTarget.current.copy(desiredPosition.current).addScaledVector(forward.current, 45);
-      camera.position.lerp(desiredPosition.current, Math.min(1, dt * 10));
+      camera.position.copy(desiredPosition.current);
       camera.up.copy(up.current);
       camera.lookAt(lookTarget.current);
     } else if (mode === "chase") {
@@ -121,7 +117,7 @@ export function ArcadeCameraRig({ snapshot, mode }: { snapshot: ArcadeSnapshot |
       desiredPosition.current.copy(targetPosition.current).add(localOffset.current);
       lookTarget.current.copy(targetPosition.current).addScaledVector(forward.current, 4);
       lookTarget.current.y += 1.2;
-      camera.position.lerp(desiredPosition.current, Math.min(1, dt * 3.6));
+      camera.position.copy(desiredPosition.current);
       camera.up.set(0, 1, 0);
       camera.lookAt(lookTarget.current);
     } else if (mode === "orbit") {
@@ -141,17 +137,17 @@ export function ArcadeCameraRig({ snapshot, mode }: { snapshot: ArcadeSnapshot |
       const freeQuaternion = orientation.current.setFromEuler(rotation.current);
       forward.current.set(0, 0, -1).applyQuaternion(freeQuaternion).normalize();
       right.current.set(1, 0, 0).applyQuaternion(freeQuaternion).normalize();
-      const movement = new THREE.Vector3();
+      movement.current.set(0, 0, 0);
       const k = keys.current;
-      if (k.has("i")) movement.add(forward.current);
-      if (k.has("k")) movement.sub(forward.current);
-      if (k.has("l")) movement.add(right.current);
-      if (k.has("j")) movement.sub(right.current);
-      if (k.has("u")) movement.y += 1;
-      if (k.has("o")) movement.y -= 1;
-      if (movement.lengthSq() > 0) {
-        movement.normalize().multiplyScalar(45 * dt);
-        freePose.current.position.add(movement);
+      if (k.has("i")) movement.current.add(forward.current);
+      if (k.has("k")) movement.current.sub(forward.current);
+      if (k.has("l")) movement.current.add(right.current);
+      if (k.has("j")) movement.current.sub(right.current);
+      if (k.has("u")) movement.current.y += 1;
+      if (k.has("o")) movement.current.y -= 1;
+      if (movement.current.lengthSq() > 0) {
+        movement.current.normalize().multiplyScalar(45 * dt);
+        freePose.current.position.add(movement.current);
       }
       camera.position.copy(freePose.current.position);
       camera.quaternion.copy(freeQuaternion);

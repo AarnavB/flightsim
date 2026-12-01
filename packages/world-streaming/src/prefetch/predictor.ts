@@ -13,13 +13,16 @@ export class PrefetchPredictor {
     camera: THREE.PerspectiveCamera,
     velocity: THREE.Vector3,
     maxLod: number,
-    horizonSeconds = 2.5
+    horizonSeconds = 8,
+    aircraftAnchor?: THREE.Vector3
   ): string[] {
     const direction = new THREE.Vector3();
     camera.getWorldDirection(direction);
-    const lookAhead = camera.position.clone()
-      .addScaledVector(velocity, horizonSeconds)
-      .addScaledVector(direction, 12_000);
+    const travel = velocity.lengthSq() > 4
+      ? velocity
+      : direction.setY(0).normalize().multiplyScalar(20);
+    const lookAhead = (aircraftAnchor ?? camera.position).clone()
+      .addScaledVector(travel, horizonSeconds);
     const predicted = this.frame.fromRender(lookAhead.x, lookAhead.y, lookAhead.z);
     const level = Math.max(2, maxLod - 1);
     const centerId = tileForCoordinate(predicted, level);

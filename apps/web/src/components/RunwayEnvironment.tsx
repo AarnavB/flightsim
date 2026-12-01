@@ -5,10 +5,6 @@ export function RunwayEnvironment() {
   const dashPositions = Array.from({ length: 17 }, (_, index) => 590 - index * 72);
   return (
     <group>
-      <mesh position={[0, -0.95, 0]} receiveShadow>
-        <boxGeometry args={[1_900, 0.9, 2_200]} />
-        <meshStandardMaterial color="#647c69" roughness={1} />
-      </mesh>
       <mesh position={[0, -0.18, 0]} receiveShadow>
         <boxGeometry args={[46, 0.38, 1_300]} />
         <meshStandardMaterial color="#313c43" roughness={0.94} />

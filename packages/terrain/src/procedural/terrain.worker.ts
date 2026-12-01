@@ -10,10 +10,13 @@ const workerScope = self as unknown as WorkerScope;
 workerScope.onmessage = (event) => {
   try {
     const payload = buildTerrainPayload(event.data);
-    workerScope.postMessage(
-      payload,
-      [payload.positions.buffer, payload.uvs.buffer, payload.indices.buffer]
-    );
+    const transfer: Transferable[] = [
+      payload.positions.buffer as ArrayBuffer,
+      payload.uvs.buffer as ArrayBuffer,
+      payload.indices.buffer as ArrayBuffer
+    ];
+    if (payload.colors) transfer.push(payload.colors.buffer as ArrayBuffer);
+    workerScope.postMessage(payload, transfer);
   } catch (error) {
     workerScope.postMessage({
       tileId: event.data.tileId,

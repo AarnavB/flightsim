@@ -2,16 +2,20 @@ import { Canvas } from "@react-three/fiber";
 import * as THREE from "three";
 import type { GraphicsProfile } from "../settings/profiles";
 import type { StreamerStats } from "@flightsim/world-streaming";
-import type { ArcadeSnapshot } from "../simulation/arcade-flight";
+import type { OfflineSceneryStatus } from "@flightsim/terrain";
 import type { CameraMode } from "./ArcadeCameraRig";
+import type { CockpitAction } from "./ArcadeAircraft";
 import { WorldScene } from "../rendering/WorldScene";
+import type { SnapshotInterpolator } from "../simulation/snapshot-interpolator";
 
 export function WorldViewport(props: {
   profile: GraphicsProfile;
-  snapshot: ArcadeSnapshot | null;
+  interpolator: SnapshotInterpolator;
   cameraMode: CameraMode;
   onStats: (stats: StreamerStats) => void;
   onRendererReady: (ready: boolean) => void;
+  onSceneryStatus: (status: OfflineSceneryStatus) => void;
+  onCockpitAction: (action: CockpitAction) => void;
 }) {
   return (
     <div className="world-viewport">
@@ -29,9 +33,11 @@ export function WorldViewport(props: {
       >
         <WorldScene
           profile={props.profile}
-          snapshot={props.snapshot}
+          interpolator={props.interpolator}
           cameraMode={props.cameraMode}
           onStats={props.onStats}
+          onSceneryStatus={props.onSceneryStatus}
+          onCockpitAction={props.onCockpitAction}
         />
       </Canvas>
       <div className="viewport-reticle" aria-hidden="true"><span /></div>

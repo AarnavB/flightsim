@@ -105,3 +105,163 @@ button{cursor:pointer}
 .renderer-warning,.toast{z-index:8}
 @media(max-width:960px){.flight-panel{width:250px;right:10px;top:10px;padding:12px;max-height:calc(100% - 20px)}.flight-hud{left:10px;top:auto;bottom:54px;width:220px}.flight-readout{left:10px;top:10px;max-width:calc(100% - 275px);gap:8px;padding:9px}.flight-readout b{font-size:8px}.loading-indicator{right:270px;bottom:10px}}
 @media(max-width:640px){.flight-panel{width:220px;max-height:57%;font-size:9px}.flight-panel-head h2{font-size:12px}.flight-hud{width:190px;bottom:49px;padding:10px}.flight-metric b{font-size:14px}.flight-metric span{font-size:7px}.flight-readout>i,.flight-readout>div:nth-of-type(3){display:none}.flight-readout{max-width:calc(100% - 240px)}.loading-indicator{right:10px;bottom:10px}.flight-button-row{gap:5px}.control-guide{gap:6px}.control-guide kbd{min-width:42px}}
+
+/* Stage 3 systems guide and instrument presentation. */
+.startup-guide{position:absolute;z-index:5;left:18px;bottom:18px;width:360px;max-height:calc(100% - 36px);overflow:auto;padding:16px;background:rgba(8,15,22,.95);border:1px solid #8ea6b355;box-shadow:0 18px 55px #0008;backdrop-filter:blur(18px);color:#e8eef2}
+.startup-guide-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:13px}
+.startup-guide-header h2{font-size:14px;letter-spacing:1px;margin:5px 0 0}
+.startup-phase{display:flex;flex-direction:column;gap:5px;padding:11px;background:#17242d;border:1px solid #344854}
+.startup-phase span,.startup-progress span,.startup-apu span{font:8px ui-monospace,monospace;letter-spacing:1px;color:#8296a1}
+.startup-phase b{font:11px ui-monospace,monospace;color:#bfe5d4;letter-spacing:.7px}
+.startup-progress{margin:12px 0}
+.startup-progress>div{display:flex;justify-content:space-between;margin-bottom:7px}
+.startup-progress>div b{font:9px ui-monospace,monospace;color:#dbe8eb}
+.startup-progress>i{height:4px;display:block;background:#263943}
+.startup-progress>i span{display:block;height:100%;background:#80bda5;transition:width .15s}
+.startup-guide-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.startup-guide-actions button,.startup-guide-footer button,.startup-section-heading button{min-height:30px;padding:6px 7px;background:#14232c;border:1px solid #405662;color:#dce7eb;font:8px ui-monospace,monospace;letter-spacing:.45px}
+.startup-guide-actions button:hover,.startup-guide-footer button:hover{background:#203743;border-color:#80a1b0}
+.startup-guide-actions button[aria-pressed="true"]{border-color:#659c86;color:#bfe5d4;background:#142b27}
+.startup-guide-actions button:disabled{opacity:.65;cursor:default}
+.startup-blocked{margin:10px 0 0;padding:8px 9px;background:#2a2118;border-left:2px solid #c69b60;color:#f0d7b2;font-size:9px;line-height:1.5}
+.startup-steps{margin-top:13px}
+.startup-section-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px}
+.startup-section-heading>b{font-size:10px;color:#dce6ea}
+.startup-section-heading button{min-height:22px;font-size:7px}
+.startup-step{display:flex;gap:9px;align-items:flex-start;padding:8px 0;border-top:1px solid #293842}
+.step-indicator{flex:0 0 17px;width:17px;height:17px;display:grid;place-items:center;border:1px solid #526671;color:#94a5ad;font:10px ui-monospace,monospace}
+.step-indicator.complete{border-color:#659c86;color:#bfe5d4;background:#142b27}
+.step-indicator.blocked{border-color:#b88d58;color:#efc994;background:#302419}
+.startup-step>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.startup-step b{font-size:9px;color:#e2eaed;font-weight:600}
+.startup-step small{font-size:8px;line-height:1.45;color:#8fa1ab}
+.startup-detail{border-top:1px solid #293842;padding:8px 0;color:#b9c6cc}
+.startup-detail summary{font-size:9px;cursor:pointer}
+.startup-detail p{font-size:8px;line-height:1.55;color:#82959f;margin:7px 0 0}
+.startup-apu{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid #293842}
+.startup-apu b{font:9px ui-monospace,monospace;color:#bfe5d4}
+.startup-beginner{display:flex;align-items:center;gap:7px;color:#9fb0b9;font-size:9px;margin-top:10px}
+.startup-beginner input{accent-color:#8bbbaa}
+.startup-note{color:#748894;font-size:8px;line-height:1.55;margin:10px 0}
+.startup-guide-footer{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.startup-guide-footer button:last-child{border-color:#659c86;color:#c0e2d4}
+.startup-guide-toggle{width:100%;height:32px;margin-top:7px;background:#1b3036;border:1px solid #648e8b;color:#c7e8de;font:8px ui-monospace,monospace;letter-spacing:.7px}
+.startup-guide-toggle.active{background:#142b27}
+.hud-system-row{display:flex;justify-content:space-between;gap:5px;margin-top:10px;padding-top:9px;border-top:1px solid #d5e3e520;color:#81949e;font:7px ui-monospace,monospace}
+.hud-system-row b{color:#dce8eb;font-weight:500}
+.hud-warnings{display:flex;flex-direction:column;gap:4px;margin-top:9px}
+.hud-warnings span{padding:5px 7px;background:#33271c;border-left:2px solid #c89a60;color:#f0d7b2;font:7px ui-monospace,monospace;line-height:1.4}
+.flight-panel .control-guide kbd{min-width:48px}
+@media(max-width:960px){.startup-guide{left:10px;bottom:10px;width:330px;max-height:calc(100% - 20px);padding:12px}.flight-hud{top:10px;bottom:auto}.startup-guide-actions button{font-size:7px}}
+@media(max-width:640px){.startup-guide{width:min(320px,calc(100% - 240px));max-height:45%;left:8px;bottom:8px;padding:9px}.startup-guide-header h2{font-size:11px}.startup-phase{padding:7px}.startup-guide-actions{grid-template-columns:1fr}.startup-guide-actions button{min-height:26px}.startup-note,.startup-step small{font-size:7px}.startup-guide-footer button{font-size:7px}.hud-system-row{font-size:6px}}
+
+.scenery-attribution {
+  display: block;
+  margin-top: 3px;
+  color: rgba(225, 237, 238, 0.72);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Synthetic airport navigation and interactive cockpit systems console. */
+.navigation-panel{
+  position:absolute;z-index:4;top:18px;right:310px;width:248px;padding:14px;
+  background:rgba(8,16,23,.92);border:1px solid #81b3bf55;
+  box-shadow:0 14px 42px #0005;backdrop-filter:blur(15px);color:#e8eef2
+}
+.navigation-heading{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
+.navigation-heading h2{font-size:12px;letter-spacing:.65px;margin:5px 0 0;font-weight:600}
+.navigation-live{padding:4px 6px;border:1px solid #4a8f8c;color:#a6e1d3;font:8px ui-monospace,monospace;letter-spacing:1px}
+.navigation-label{display:block;margin-bottom:6px;color:#81949e;font:8px ui-monospace,monospace;letter-spacing:1px}
+.navigation-panel select{width:100%;height:31px;padding:0 8px;background:#12212a;border:1px solid #40545e;color:#e4edef;font:9px ui-monospace,monospace}
+.navigation-panel option{background:#12212a}
+.navigation-destination{display:flex;flex-direction:column;gap:4px;padding:10px 0 8px;border-bottom:1px solid #d8e5e522}
+.navigation-destination span{color:#80a4ae;font:8px ui-monospace,monospace;letter-spacing:1px}
+.navigation-destination b{color:#e6eff1;font-size:10px;font-weight:600}
+.navigation-main{display:flex;align-items:center;gap:15px;padding:12px 0}
+.navigation-compass{position:relative;flex:0 0 70px;width:70px;height:70px;border:1px solid #506874;border-radius:50%;background:radial-gradient(circle,#1d333d 0,#0d1a22 68%,#172c34 70%);box-shadow:inset 0 0 0 4px #0a141c}
+.navigation-compass:before,.navigation-compass:after{content:"";position:absolute;background:#657d86;left:50%;top:50%;transform:translate(-50%,-50%)}
+.navigation-compass:before{width:1px;height:50px}.navigation-compass:after{height:1px;width:50px}
+.navigation-compass .compass-n{position:absolute;z-index:2;top:4px;left:50%;transform:translateX(-50%);color:#bed2d6;font:8px ui-monospace,monospace}
+.navigation-compass i{position:absolute;z-index:3;left:50%;top:50%;width:2px;height:26px;background:#70d5cb;transform-origin:50% 100%;border-radius:2px}
+.navigation-compass i:after{content:"";position:absolute;left:-4px;top:-2px;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:9px solid #70d5cb}
+.navigation-bearing{display:flex;flex-direction:column;gap:4px;min-width:0}
+.navigation-bearing span,.navigation-metrics span{color:#7e949e;font:7px ui-monospace,monospace;letter-spacing:1px}
+.navigation-bearing b{font:24px ui-monospace,monospace;color:#f0f5f4;font-weight:500}
+.navigation-bearing small{color:#9ddbc9;font:8px ui-monospace,monospace;letter-spacing:.7px}
+.navigation-metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;padding-top:10px;border-top:1px solid #d8e5e522}
+.navigation-metrics>div{display:flex;flex-direction:column;gap:4px}
+.navigation-metrics b{color:#e3edef;font:10px ui-monospace,monospace;font-weight:500}
+.navigation-panel p{margin:11px 0 0;color:#71858f;font-size:8px;line-height:1.45}
+.cockpit-panel{
+  position:absolute;z-index:4;left:50%;bottom:16px;transform:translateX(-50%);
+  width:min(620px,calc(100% - 690px));min-width:340px;padding:11px 13px 10px;
+  background:rgba(7,14,20,.94);border:1px solid #829da766;
+  box-shadow:0 16px 50px #0008;backdrop-filter:blur(16px);color:#e6edf0
+}
+.cockpit-panel-header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.cockpit-panel-header>div{display:flex;flex-direction:column;gap:4px}
+.cockpit-panel-header>div>b{color:#c6ded9;font:9px ui-monospace,monospace;letter-spacing:.8px}
+.cockpit-sim-tag{padding:4px 6px;border:1px solid #8d7656;color:#e1c397;font:7px ui-monospace,monospace;letter-spacing:1px}
+.cockpit-switches{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.cockpit-switch,.cockpit-start,.cockpit-shutdown{
+  min-width:0;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  padding:4px 3px;background:linear-gradient(#1c2b34,#111d25);border:1px solid #3c515d;color:#b9c8ce
+}
+.cockpit-switch i{width:15px;height:6px;border:1px solid #53666f;background:#263740;transform:skewX(-12deg)}
+.cockpit-switch.active i{background:#78bca6;border-color:#a2dfca;box-shadow:0 0 8px #76bca766}
+.cockpit-switch span{font:7px ui-monospace,monospace;letter-spacing:.35px;white-space:nowrap}
+.cockpit-switch b{font:7px ui-monospace,monospace;color:#8397a0;font-weight:500;white-space:nowrap}
+.cockpit-switch.active b{color:#a7deca}
+.cockpit-start{border-color:#477b69;color:#c2ead9;background:linear-gradient(#1a3c34,#142a27);font:8px ui-monospace,monospace;letter-spacing:.5px}
+.cockpit-shutdown{border-color:#725e48;color:#d9c4a6;background:linear-gradient(#30271f,#211c18);font:8px ui-monospace,monospace;letter-spacing:.5px}
+.cockpit-switch:focus-visible,.cockpit-start:focus-visible,.cockpit-shutdown:focus-visible,.cockpit-panel input:focus-visible{outline:2px solid #85c9bd;outline-offset:2px}
+.cockpit-start:disabled,.cockpit-shutdown:disabled{opacity:.45;cursor:default}
+.cockpit-throttle{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin-top:9px;color:#8ea0a9;font:8px ui-monospace,monospace;letter-spacing:.8px}
+.cockpit-throttle b{color:#dce8e8;font:9px ui-monospace,monospace;font-weight:500}
+.cockpit-throttle input{width:100%;margin:0;accent-color:#86c6b1}
+@media(max-width:1100px){
+  .navigation-panel{right:275px;width:225px;padding:11px}
+  .cockpit-panel{width:min(570px,calc(100% - 565px));min-width:320px}
+  .cockpit-switches{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  .navigation-panel{top:10px;right:8px;width:215px;padding:9px}
+  .navigation-main{gap:9px;padding:8px 0}
+  .navigation-compass{flex-basis:56px;width:56px;height:56px}
+  .navigation-bearing b{font-size:19px}
+  .cockpit-panel{left:8px;right:8px;bottom:8px;transform:none;width:auto;min-width:0;padding:8px}
+  .cockpit-switches{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .cockpit-switch,.cockpit-start,.cockpit-shutdown{height:38px}
+  .cockpit-switch span{font-size:6px}
+}
+@media(max-width:640px){
+  .navigation-panel{top:68px;right:8px;width:196px}
+  .navigation-heading h2{font-size:10px}
+  .navigation-label{font-size:7px}
+  .navigation-metrics{gap:6px}
+  .navigation-metrics b{font-size:9px}
+  .cockpit-panel-header{margin-bottom:6px}
+  .cockpit-panel-header>div>b{font-size:8px}
+  .cockpit-switches{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  .cockpit-switch,.cockpit-start,.cockpit-shutdown{height:34px}
+  .cockpit-switch span{font-size:6px}
+  .cockpit-switch b{font-size:6px}
+  .startup-guide{bottom:178px;max-height:calc(100% - 190px)}
+  .flight-panel{max-height:calc(100% - 190px)}
+}
+
+.cockpit-trim{margin-top:6px;padding-top:6px;border-top:1px solid #d8e5e522}
+
+
+.cockpit-brake-row{display:flex;align-items:center;gap:10px;margin-top:9px}
+.cockpit-brake{
+  height:28px;min-width:145px;padding:0 12px;border:1px solid #775b4d;
+  background:linear-gradient(#302522,#201918);color:#dfb9a8;
+  font:8px ui-monospace,monospace;letter-spacing:.7px;touch-action:none;user-select:none
+}
+.cockpit-brake.active{background:linear-gradient(#7c312a,#4a211d);border-color:#d58c7d;color:#fff0e8;box-shadow:0 0 12px #c65b4544}
+.cockpit-brake-readout{color:#acb9bd;font:8px ui-monospace,monospace}
+.cockpit-brake:focus-visible{outline:2px solid #d58c7d;outline-offset:2px}

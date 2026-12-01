@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { TileMetadata } from "@flightsim/shared-types";
 import type { LocalTangentFrame } from "@flightsim/geography";
-import { boundsCenter, parentTileId, tileBounds } from "@flightsim/geography";
+import { boundsCenter, neighborTileIds, parentTileId, tileBounds, tileForCoordinate, tileIdAtLevel } from "@flightsim/geography";
 import type { TerrainPayload, TerrainProvider } from "@flightsim/terrain";
 import { LruCache } from "./cache/lru-cache";
 import { TileTree } from "./quadtree/tile-tree";
@@ -153,14 +153,29 @@ export class WorldStreamer {
     }, anchor);
 
     const nextVisible = selected.map((node) => node.id);
-    const nextSet = new Set(nextVisible);
+    const coverageLevel = Math.max(MIN_RENDERABLE_LEVEL, Math.min(9, this.profile.maxLod - 2));
+    const anchorCoordinate = this.frame.fromRender(anchor.x, anchor.y, anchor.z);
+    const anchorTile = tileForCoordinate(anchorCoordinate, coverageLevel);
+    const overlapsSelected = (coverageId: string, selectedId: string): boolean => {
+      const coverageLevelValue = Number(coverageId.split("/")[0]);
+      const selectedLevelValue = Number(selectedId.split("/")[0]);
+      return coverageLevelValue <= selectedLevelValue
+        ? tileIdAtLevel(selectedId, coverageLevelValue) === coverageId
+        : tileIdAtLevel(coverageId, selectedLevelValue) === selectedId;
+    };
+    // Maintain a small aircraft-centred coarse coverage ring even when the camera
+    // points above the horizon. Fine view-frustum tiles replace overlapping ring
+    // cells, so this does not draw parent/child meshes on top of one another.
+    const coverageIds = [anchorTile, ...neighborTileIds(anchorTile, 1)]
+      .filter((id) => !nextVisible.some((visibleId) => overlapsSelected(id, visibleId)));
+    const nextSet = new Set([...nextVisible, ...coverageIds]);
     for (const previous of this.visibleIds) {
       if (!nextSet.has(previous) && this.lifecycle.get(previous) === "Visible") {
         this.lifecycle.transition(previous, "Retained");
         this.tree.setState(previous, "Retained");
       }
     }
-    this.visibleIds = nextVisible;
+    this.visibleIds = [...nextVisible, ...coverageIds];
 
     const baseDesired = new Set<string>(this.visibleIds);
     for (const node of selected) {
@@ -177,6 +192,19 @@ export class WorldStreamer {
       }
     }
 
+    for (const id of coverageIds) {
+      const node = this.tree.get(id);
+      this.queueTile(node, 520 - this.distanceTo(node));
+      let ancestor = parentTileId(id);
+      while (ancestor) {
+        const ancestorNode = this.tree.get(ancestor);
+        if (ancestorNode.level < MIN_RENDERABLE_LEVEL) break;
+        baseDesired.add(ancestor);
+        this.queueTile(ancestorNode, 450 - ancestorNode.level * 10);
+        ancestor = parentTileId(ancestor);
+      }
+    }
+
     const desired = new Set([...baseDesired, ...this.prefetchIds]);
     this.cancelUnwanted(desired);
     this.requestedIds = baseDesired;
@@ -187,7 +215,9 @@ export class WorldStreamer {
     this.prefetchIds = this.predictor.predict(
       camera,
       motion.velocity,
-      this.profile.maxLod
+      this.profile.maxLod,
+      8,
+      this.selectionAnchor
     ).filter((id) => !this.visibleIds.includes(id) && !this.cache.has(id));
 
     for (const id of this.prefetchIds) {
@@ -298,12 +328,23 @@ export class WorldStreamer {
       !(payload.uvs instanceof Float32Array) ||
       !(payload.indices instanceof Uint32Array) ||
       payload.positions.length % 3 !== 0 ||
-      payload.uvs.length / 2 !== payload.positions.length / 3
+      payload.indices.length % 3 !== 0 ||
+      payload.uvs.length / 2 !== payload.positions.length / 3 ||
+      (payload.colors !== undefined && payload.colors.length !== payload.positions.length)
     ) {
       throw new Error("Terrain provider returned malformed typed-array geometry.");
     }
+    const vertexCount = payload.positions.length / 3;
     for (const value of payload.positions) {
       if (!Number.isFinite(value)) throw new Error("Terrain provider returned a non-finite vertex.");
+    }
+    for (const index of payload.indices) {
+      if (index >= vertexCount) throw new Error("Terrain provider returned an out-of-range triangle index.");
+    }
+    if (payload.colors) {
+      for (const value of payload.colors) {
+        if (!Number.isFinite(value)) throw new Error("Terrain provider returned a non-finite vertex colour.");
+      }
     }
   }
 
@@ -315,18 +356,39 @@ export class WorldStreamer {
     geometry.computeVertexNormals();
 
     const positions = geometry.getAttribute("position") as THREE.BufferAttribute;
-    const colors = new Float32Array(positions.count * 3);
-    const color = new THREE.Color();
-    for (let i = 0; i < positions.count; i += 1) {
-      const elevation = positions.getY(i);
-      const shade = THREE.MathUtils.clamp((elevation + 1_200) / 2_800, 0, 1);
-      color.setHSL(0.30 - shade * 0.11, 0.25 + shade * 0.12, 0.28 + shade * 0.18);
-      colors[i * 3] = color.r;
-      colors[i * 3 + 1] = color.g;
-      colors[i * 3 + 2] = color.b;
+    const normals = geometry.getAttribute("normal") as THREE.BufferAttribute;
+    for (let i = 0; i < normals.count; i += 1) {
+      const x = normals.getX(i), y = normals.getY(i), z = normals.getZ(i);
+      if (![x, y, z].every(Number.isFinite)) {
+        geometry.dispose();
+        throw new Error("Terrain geometry produced a non-finite vertex normal.");
+      }
+      if (x * x + y * y + z * z < 1e-12) normals.setXYZ(i, 0, 1, 0);
     }
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    normals.needsUpdate = true;
+    if (payload.colors) {
+      geometry.setAttribute("color", new THREE.BufferAttribute(payload.colors, 3));
+    } else {
+      // Clearly synthetic visual fallback when a tile has no installed geographic classification.
+      const colors = new Float32Array(positions.count * 3);
+      const color = new THREE.Color();
+      for (let i = 0; i < positions.count; i += 1) {
+        const elevation = positions.getY(i);
+        const shade = THREE.MathUtils.clamp((elevation + 1_200) / 2_800, 0, 1);
+        color.setHSL(0.30 - shade * 0.11, 0.25 + shade * 0.12, 0.28 + shade * 0.18);
+        colors[i * 3] = color.r;
+        colors[i * 3 + 1] = color.g;
+        colors[i * 3 + 2] = color.b;
+      }
+      geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    }
+    geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
+    const sphere = geometry.boundingSphere;
+    if (!sphere || ![sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius].every(Number.isFinite)) {
+      geometry.dispose();
+      throw new Error("Terrain geometry produced an invalid bounding sphere.");
+    }
     return geometry;
   }
 
