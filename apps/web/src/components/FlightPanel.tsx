@@ -33,7 +33,8 @@ export function FlightPanel(props: {
       <label className="flight-select-label" htmlFor="spawn-preset">SIMULATION START</label>
       <select id="spawn-preset" className="flight-select" value={props.snapshot?.spawn ?? "runway"} onChange={(event) => props.spawn(event.target.value as SpawnPreset)}>
         <option value="runway">Runway · cold start</option>
-        <option value="parking">Parking · cold start</option>
+        <option value="parking">South Bay parking · cold start</option>
+        <option value="northgate">Northgate runway · cold start</option>
         <option value="airborne">Airborne · cold systems</option>
       </select>
       <div className="flight-button-row">
