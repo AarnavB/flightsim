@@ -11,7 +11,23 @@ function formatEta(minutes: number | null): string {
 }
 
 export function NavigationPanel({ snapshot }: { snapshot: FlightSnapshot | null }) {
-  const [destinationId, setDestinationId] = useState<TestAirportId>("NGA");
+  const [selectedDestination, setSelectedDestination] = useState<TestAirportId | null>(null);
+  const nearestAirport = useMemo(() => {
+    if (!snapshot) return TEST_AIRPORTS[0];
+    return TEST_AIRPORTS.reduce((nearest, airport) => {
+      const distance = Math.hypot(
+        airport.position.x - snapshot.position.x,
+        airport.position.z - snapshot.position.z
+      );
+      const nearestDistance = Math.hypot(
+        nearest.position.x - snapshot.position.x,
+        nearest.position.z - snapshot.position.z
+      );
+      return distance < nearestDistance ? airport : nearest;
+    }, TEST_AIRPORTS[0]);
+  }, [snapshot?.position.x, snapshot?.position.z]);
+  const defaultDestinationId: TestAirportId = nearestAirport.id === "SBA" ? "NGA" : "SBA";
+  const destinationId = selectedDestination ?? defaultDestinationId;
   const destination = TEST_AIRPORTS.find(airport => airport.id === destinationId) ?? TEST_AIRPORTS[1];
   const solution = useMemo(
     () => snapshot ? calculateNavigationSolution(snapshot, destination) : null,
@@ -28,7 +44,7 @@ export function NavigationPanel({ snapshot }: { snapshot: FlightSnapshot | null 
       <select
         id="navigation-destination"
         value={destinationId}
-        onChange={event => setDestinationId(event.target.value as TestAirportId)}
+        onChange={event => setSelectedDestination(event.target.value as TestAirportId)}
       >
         {TEST_AIRPORTS.map(airport => (
           <option key={airport.id} value={airport.id}>{airport.id} · {airport.name}</option>
