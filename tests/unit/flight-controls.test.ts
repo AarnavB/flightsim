@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyControlDeadzone, normalizeGamepadAxes, normalizeKeyboardAxes, selectActiveFlightAxes } from "../../apps/web/src/simulation/flight-controls";
+import { applyControlDeadzone, normalizeGamepadAxes, normalizeKeyboardAxes, selectActiveFlightAxes, stepPitchTrim } from "../../apps/web/src/simulation/flight-controls";
 
 describe("normalized flight controls", () => {
   it("maps keyboard pull/push and left/right to aircraft attitude semantics", () => {
