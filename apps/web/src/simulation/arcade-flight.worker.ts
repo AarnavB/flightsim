@@ -48,8 +48,16 @@ self.addEventListener("message", (event: MessageEvent<WorkerCommand>) => {
     case "engine-failure": simulation.injectEngineFailure(message.index ?? 0); break;
     case "apu-failure": simulation.injectApuFailure(); break;
     case "environment": simulation.setEnvironment(message.environment); break;
-    case "reset": simulation.reset(); clock.reset(); break;
-    case "spawn": simulation.setSpawn(message.preset); clock.reset(); break;
+    case "reset":
+      simulation.reset();
+      clock.reset();
+      self.postMessage({ type: "discontinuity" });
+      break;
+    case "spawn":
+      simulation.setSpawn(message.preset);
+      clock.reset();
+      self.postMessage({ type: "discontinuity" });
+      break;
   }
 });
 
@@ -65,7 +73,7 @@ setInterval(() => {
   if (now - lastPublish >= publishIntervalMs) {
     lastPublish = now;
     sequence += 1;
-    const snapshot = simulation.getSnapshot(now);
+    const snapshot = simulation.getSnapshot(performance.timeOrigin + now);
     self.postMessage({ type: "snapshot", snapshot: { ...snapshot, sequence } });
   }
 }, 4);

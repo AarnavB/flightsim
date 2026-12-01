@@ -80,3 +80,16 @@ These checks validate software state consistency and basic behaviour only. They 
 4. Add testable instrument-system and failure models, improved gear/ground contact and atmosphere.
 5. Create a reproducible JSBSim/WASM proof-of-concept behind a selectable adapter only after licensing and performance gates pass.
 6. Profile rendering, physics-worker timing, message queue pressure, memory and world streaming during long sessions.
+
+
+## Stage 3.1 implementation note — geographic data, presentation timing and control signs
+
+The Stage 3.1 code adds an optional local San Francisco Bay scenery pack. The importer supports USGS 3DEP elevation, NLCD 2021 land-cover classes and clipped OpenStreetMap vector infrastructure; see [the installation guide](../data/scenery-installation.md) and [licensing notes](../data/licensing.md). No raster or OSM source data is bundled in this repository. Until the user installs the local assets, the UI explicitly reports synthetic fallback; areas outside installed data coverage and source NoData cells also remain synthetic. The vector overlay supports roads, waterways, railways, runway/taxiway/apron surfaces and simplified building massing where mapped.
+
+The existing WGS84 scene origin, ENU render frame, geographic quadtree, frustum/LOD selection, prefetch scheduler, cancellation, cache, residency budget and disposal path remain in use. Elevation processing explicitly transforms the source DEM from NAVD88 to WGS84 ellipsoidal height before subtraction of the height at the unchanged scene origin.
+
+The browser now buffers monotonically sequenced worker snapshots, rejects duplicate/older messages, and samples a 100 ms delayed presentation time every rendered frame. Position is linearly interpolated and attitude is interpolated using quaternion SLERP. The same sampled state drives aircraft pose, camera follow and scenery-streaming anchor; worker and browser timestamps use the common performance.timeOrigin + performance.now() timebase. Reset/spawn acknowledgements clear pre-transition history. The 120 Hz fixed-step worker remains authoritative; interpolation changes only presentation. HUD React state is capped at 20 Hz.
+
+Input values use aircraft attitude semantics centrally: positive pitch is nose-up, positive roll lowers the right wing, and positive yaw turns right. Keyboard arrows and standard gamepad axes are normalized to those same semantics. The aircraft renderer applies the documented FRD-to-ENU mesh sign conversion; camera mouse-look remains independent.
+
+Tests cover deterministic fallback, installed local DEM/land-cover sampling, position and quaternion interpolation, reset and ordering, keyboard/gamepad deadzones and focus reset, plus direction of flight-model attitude response. Playwright scenarios sample the actual rendered interpolation pose and check directional inputs. These are software regression tests only, not aircraft certification or flight validation. The dataset build, browser tests and production build still need to be run in an environment with the source files and browser dependencies installed.

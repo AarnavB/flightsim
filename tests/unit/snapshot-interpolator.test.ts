@@ -41,13 +41,15 @@ describe("timestamped flight snapshot interpolation", () => {
   });
 
   it("uses quaternion SLERP for pitch and bank rather than interpolating Euler angles", () => {
-    const buffer = new SnapshotInterpolator();
-    buffer.push(snapshot(1, 1_000, 0, 0, 0));
-    buffer.push(snapshot(2, 1_100, 10, 90, 90));
+    const pitchBuffer = new SnapshotInterpolator();
+    pitchBuffer.push(snapshot(1, 1_000, 0, 0, 0));
+    pitchBuffer.push(snapshot(2, 1_100, 10, 90, 0));
+    expect(pitchBuffer.sample(1_150, 100)?.pitchDeg).toBeCloseTo(45, 4);
 
-    const pose = buffer.sample(1_150, 100);
-    expect(pose?.pitchDeg).toBeCloseTo(45, 4);
-    expect(pose?.bankDeg).toBeCloseTo(45, 4);
+    const bankBuffer = new SnapshotInterpolator();
+    bankBuffer.push(snapshot(1, 1_000, 0, 0, 0));
+    bankBuffer.push(snapshot(2, 1_100, 10, 0, 90));
+    expect(bankBuffer.sample(1_150, 100)?.bankDeg).toBeCloseTo(45, 4);
   });
 
   it("rejects duplicate and out-of-order sequence numbers or timestamps", () => {

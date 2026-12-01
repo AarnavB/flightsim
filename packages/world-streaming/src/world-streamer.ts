@@ -298,7 +298,8 @@ export class WorldStreamer {
       !(payload.uvs instanceof Float32Array) ||
       !(payload.indices instanceof Uint32Array) ||
       payload.positions.length % 3 !== 0 ||
-      payload.uvs.length / 2 !== payload.positions.length / 3
+      payload.uvs.length / 2 !== payload.positions.length / 3 ||
+      (payload.colors !== undefined && payload.colors.length !== payload.positions.length)
     ) {
       throw new Error("Terrain provider returned malformed typed-array geometry.");
     }
@@ -315,17 +316,22 @@ export class WorldStreamer {
     geometry.computeVertexNormals();
 
     const positions = geometry.getAttribute("position") as THREE.BufferAttribute;
-    const colors = new Float32Array(positions.count * 3);
-    const color = new THREE.Color();
-    for (let i = 0; i < positions.count; i += 1) {
-      const elevation = positions.getY(i);
-      const shade = THREE.MathUtils.clamp((elevation + 1_200) / 2_800, 0, 1);
-      color.setHSL(0.30 - shade * 0.11, 0.25 + shade * 0.12, 0.28 + shade * 0.18);
-      colors[i * 3] = color.r;
-      colors[i * 3 + 1] = color.g;
-      colors[i * 3 + 2] = color.b;
+    if (payload.colors) {
+      geometry.setAttribute("color", new THREE.BufferAttribute(payload.colors, 3));
+    } else {
+      // Clearly synthetic visual fallback when a tile has no installed geographic classification.
+      const colors = new Float32Array(positions.count * 3);
+      const color = new THREE.Color();
+      for (let i = 0; i < positions.count; i += 1) {
+        const elevation = positions.getY(i);
+        const shade = THREE.MathUtils.clamp((elevation + 1_200) / 2_800, 0, 1);
+        color.setHSL(0.30 - shade * 0.11, 0.25 + shade * 0.12, 0.28 + shade * 0.18);
+        colors[i * 3] = color.r;
+        colors[i * 3 + 1] = color.g;
+        colors[i * 3 + 2] = color.b;
+      }
+      geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     }
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geometry.computeBoundingSphere();
     return geometry;
   }

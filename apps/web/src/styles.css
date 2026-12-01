@@ -154,3 +154,13 @@ button{cursor:pointer}
 .flight-panel .control-guide kbd{min-width:48px}
 @media(max-width:960px){.startup-guide{left:10px;bottom:10px;width:330px;max-height:calc(100% - 20px);padding:12px}.flight-hud{top:10px;bottom:auto}.startup-guide-actions button{font-size:7px}}
 @media(max-width:640px){.startup-guide{width:min(320px,calc(100% - 240px));max-height:45%;left:8px;bottom:8px;padding:9px}.startup-guide-header h2{font-size:11px}.startup-phase{padding:7px}.startup-guide-actions{grid-template-columns:1fr}.startup-guide-actions button{min-height:26px}.startup-note,.startup-step small{font-size:7px}.startup-guide-footer button{font-size:7px}.hud-system-row{font-size:6px}}
+
+.scenery-attribution {
+  display: block;
+  margin-top: 3px;
+  color: rgba(225, 237, 238, 0.72);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

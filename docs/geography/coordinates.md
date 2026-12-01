@@ -45,3 +45,23 @@ The Stage 3 rigid-body core uses a conventional local NED (north, east, down) na
 Aerodynamic forces and angular moments are evaluated in body coordinates. Gravity is transformed from NED into body coordinates before the translational equations are integrated. Wind is configured as local east and north components and transformed through the same frame contract.
 
 The simulation position remains local to the current synthetic scene origin. This milestone does not claim global geodesic navigation, Earth-rotation modelling, certified instrument values or high-precision terrain-relative altitude. Do not reinterpret the local simulation coordinates as a real navigation solution.
+
+
+## Stage 3.1 elevation datum and local scenery origin
+
+The installed San Francisco Bay DEM is transformed from the source DEM's NAD83 + NAVD88 coordinate reference to WGS84 latitude/longitude with ellipsoidal height using GDAL/PROJ's vertical shift. The manifest records the ellipsoidal height sampled at the unchanged local reference origin (37.6213° N, 122.3790° W). The terrain importer subtracts that origin height from each elevation sample, keeping the existing local ENU origin and aircraft runway reference unchanged. Sea level is also recorded relative to that same origin so no-data water cells can be placed consistently.
+
+Never mix untransformed orthometric NAVD88 values with ellipsoidal WGS84 heights in the ENU transform. If the vertical grid or coordinate operation is unavailable, the dataset builder must fail; it must not silently relabel the raster or skip the vertical correction.
+
+## Stage 3.1 aircraft presentation axes
+
+The simulation uses body FRD axes (forward, right, down) and local NED navigation axes. The rendering frame is local ENU with Three.js coordinates (east, up, south). The aircraft model's forward direction is local render -Z, its right wing is +X, and its up direction is +Y.
+
+Input semantics are expressed in aircraft attitude terms, not mesh Euler signs:
+- Positive pitch: nose up.
+- Negative pitch: nose down.
+- Positive roll: right wing down.
+- Negative roll: left wing down.
+- Positive yaw: nose right.
+
+The renderer applies the fixed FRD-to-ENU model sign conversion in one presentation path. Camera mouse-look is independent and is not part of the flight-control convention.

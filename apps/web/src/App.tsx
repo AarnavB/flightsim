@@ -8,14 +8,16 @@ import { FlightPanel } from "./components/FlightPanel";
 import { StartupGuide } from "./components/StartupGuide";
 import { GRAPHICS_PROFILES, type GraphicsProfileName } from "./settings/profiles";
 import type { StreamerStats } from "@flightsim/world-streaming";
+import type { OfflineSceneryStatus } from "@flightsim/terrain";
 import type { ArcadeControls, ArcadeSnapshot, SpawnPreset } from "./simulation/arcade-flight";
 import type { CameraMode } from "./components/ArcadeCameraRig";
 import { RESET_CAMERA_EVENT, cameraMotion } from "./camera/camera-motion";
-import { normalizeGamepadAxes, normalizeKeyboardAxes } from "./simulation/flight-controls";
+import { normalizeGamepadAxes, normalizeKeyboardAxes, selectActiveFlightAxes } from "./simulation/flight-controls";
 import { SnapshotInterpolator } from "./simulation/snapshot-interpolator";
 
 type WorkerMessage =
   | { type: "ready" }
+  | { type: "discontinuity" }
   | { type: "snapshot"; snapshot: ArcadeSnapshot }
   | { type: "error"; message: string };
 
@@ -25,6 +27,7 @@ export default function App() {
   const [debug, setDebug] = useState(false);
   const [settings, setSettings] = useState(false);
   const [stats, setStats] = useState<StreamerStats | null>(null);
+  const [sceneryStatus, setSceneryStatus] = useState<OfflineSceneryStatus>("checking");
   const [snapshot, setSnapshot] = useState<ArcadeSnapshot | null>(null);
   const [rendererReady, setRendererReady] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +35,7 @@ export default function App() {
   const [hudVisible, setHudVisible] = useState(true);
   const [guideVisible, setGuideVisible] = useState(true);
   const keys = useRef(new Set<string>());
+  const windowFocused = useRef(true);
   const menusActive = useRef(false);
   menusActive.current = settings || debug;
   const throttle = useRef(0);
@@ -39,7 +43,10 @@ export default function App() {
   const cameraModes: CameraMode[] = ["cockpit", "chase", "orbit", "free"];
   const snapshotInterpolator = useMemo(() => new SnapshotInterpolator(16), []);
 
-  const worker = useMemo(() => new Worker(new URL("./simulation/arcade-flight.worker.ts", import.meta.url), { type: "module" }), []);
+  const [worker, setWorker] = useState<Worker>(() =>
+    new Worker(new URL("./simulation/arcade-flight.worker.ts", import.meta.url), { type: "module" })
+  );
+  const workerRestartAttempts = useRef(0);
   const send = useCallback((message: unknown) => {
     if (typeof message === "object" && message !== null && "type" in message) {
       const type = (message as { type?: string }).type;
@@ -56,6 +63,11 @@ export default function App() {
   useEffect(() => {
     const onMessage = (event: MessageEvent<WorkerMessage>) => {
       if (event.data.type === "ready") {
+        workerRestartAttempts.current = 0;
+        snapshotInterpolator.clear();
+        setSnapshot(null);
+        lastHudUpdate.current = 0;
+      } else if (event.data.type === "discontinuity") {
         snapshotInterpolator.clear();
         setSnapshot(null);
         lastHudUpdate.current = 0;
@@ -71,15 +83,24 @@ export default function App() {
         setError(event.data.message);
       }
     };
-    const onError = () => {
+    const restartWorker = () => {
       snapshotInterpolator.clear();
-      setError("The flight simulation worker reported an error.");
+      if (workerRestartAttempts.current < 2) {
+        workerRestartAttempts.current += 1;
+        worker.terminate();
+        setError("Flight simulation worker failed. Restarting simulation worker…");
+        setWorker(new Worker(new URL("./simulation/arcade-flight.worker.ts", import.meta.url), { type: "module" }));
+      } else {
+        setError("Flight simulation worker failed repeatedly and could not be restarted.");
+      }
     };
     worker.addEventListener("message", onMessage);
-    worker.addEventListener("error", onError);
+    worker.addEventListener("error", restartWorker);
+    worker.addEventListener("messageerror", restartWorker);
     return () => {
       worker.removeEventListener("message", onMessage);
-      worker.removeEventListener("error", onError);
+      worker.removeEventListener("error", restartWorker);
+      worker.removeEventListener("messageerror", restartWorker);
       worker.terminate();
     };
   }, [worker, snapshotInterpolator]);
@@ -91,28 +112,22 @@ export default function App() {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const down = keys.current;
-      const keyboardAxes = normalizeKeyboardAxes(down, cameraMotion.sensitivity);
-      const current: ArcadeControls = {
-        ...keyboardAxes,
-        throttle: throttle.current,
-        brake: down.has(" ") ? 1 : 0
-      };
-      if (down.has("w")) throttle.current = Math.min(1, throttle.current + dt * 0.42);
-      if (down.has("s")) throttle.current = Math.max(0, throttle.current - dt * 0.52);
-      current.throttle = throttle.current;
-
-      const pads = navigator.getGamepads?.() ?? [];
+      const focused = windowFocused.current;
+      const keyboardAxes = normalizeKeyboardAxes(focused ? down : new Set<string>(), cameraMotion.sensitivity);
+      if (focused && down.has("w")) throttle.current = Math.min(1, throttle.current + dt * 0.42);
+      if (focused && down.has("s")) throttle.current = Math.max(0, throttle.current - dt * 0.52);
+      const pads = focused ? (navigator.getGamepads?.() ?? []) : [];
       const pad = Array.from(pads).find((candidate) => candidate?.connected) ?? null;
-      if (pad) {
-        // Standard Gamepad Y is positive when the stick is pulled back (nose-up).
-        const gamepadAxes = normalizeGamepadAxes(
-          pad.axes[0] ?? 0,
-          pad.axes[1] ?? 0,
-          pad.axes[2] ?? 0
-        );
-        current.roll = gamepadAxes.roll;
-        current.pitch = gamepadAxes.pitch;
-        current.yaw = gamepadAxes.yaw;
+      const gamepadAxes = pad
+        ? normalizeGamepadAxes(pad.axes[0] ?? 0, pad.axes[1] ?? 0, pad.axes[2] ?? 0)
+        : null;
+      const activeAxes = selectActiveFlightAxes(keyboardAxes, gamepadAxes, focused);
+      const current: ArcadeControls = {
+        ...activeAxes,
+        throttle: throttle.current,
+        brake: focused && down.has(" ") ? 1 : 0
+      };
+      if (focused && pad) {
         const throttleAxis = pad.axes[5] ?? pad.axes[3];
         const throttleTrigger = pad.buttons[7]?.value;
         if (Number.isFinite(throttleAxis)) current.throttle = THREEClamp((throttleAxis + 1) / 2);
@@ -146,14 +161,24 @@ export default function App() {
       if (/^[1-4]$/.test(key)) setCameraMode(cameraModes[Number(key) - 1]);
     };
     const keyUp = (event: KeyboardEvent) => keys.current.delete(event.key.toLowerCase());
-    const blur = () => keys.current.clear();
+    const blur = () => {
+      keys.current.clear();
+      windowFocused.current = false;
+      throttle.current = 0;
+    };
+    const focus = () => { windowFocused.current = true; };
+    const visibility = () => { if (document.hidden) blur(); else focus(); };
     window.addEventListener("keydown", keyDown);
     window.addEventListener("keyup", keyUp);
     window.addEventListener("blur", blur);
+    window.addEventListener("focus", focus);
+    document.addEventListener("visibilitychange", visibility);
     return () => {
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
       window.removeEventListener("blur", blur);
+      window.removeEventListener("focus", focus);
+      document.removeEventListener("visibilitychange", visibility);
     };
   }, [send]);
 
@@ -197,6 +222,7 @@ export default function App() {
           cameraMode={cameraMode}
           onStats={setStats}
           onRendererReady={setRendererReady}
+          onSceneryStatus={setSceneryStatus}
         />
         <FlightHud snapshot={snapshot} visible={hudVisible} />
         <FlightPanel
@@ -227,7 +253,11 @@ export default function App() {
         <div className="flight-readout">
           <div><span className="eyebrow">WORLD REFERENCE</span><b>WGS84 / LOCAL ENU</b></div>
           <i />
-          <div><span className="eyebrow">SCENERY MODE</span><b>ON-DEMAND STREAMING</b></div>
+          <div>
+            <span className="eyebrow">SCENERY MODE</span>
+            <b>{sceneryStatus === "checking" ? "CHECKING LOCAL DATA" : sceneryStatus === "installed" ? "LOCAL DEM / NLCD / OSM" : sceneryStatus === "error" ? "SCENERY DATA ERROR" : "SYNTHETIC FALLBACK · DATA NOT INSTALLED"}</b>
+            {sceneryStatus === "installed" && <a className="scenery-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors · ODbL 1.0</a>}
+          </div>
           <i />
           <div><span className="eyebrow">RENDER API</span><b>{rendererReady === null ? "INITIALISING" : rendererReady ? "WEBGL 2" : "WEBGL 2 UNAVAILABLE"}</b></div>
         </div>
@@ -246,7 +276,7 @@ export default function App() {
         )}
         <div className="loading-indicator" aria-live="polite">
           <span className={stats && stats.activeTileCount > 0 ? "loading-dot ready" : "loading-dot"} />
-          {stats && stats.activeTileCount > 0 ? "SCENERY STREAM ACTIVE" : "GENERATING PROCEDURAL TERRAIN"}
+          {stats && stats.activeTileCount > 0 ? (sceneryStatus === "installed" ? "GEOGRAPHIC SCENERY STREAM ACTIVE" : "SYNTHETIC SCENERY STREAM ACTIVE") : "GENERATING TERRAIN"}
         </div>
       </section>
       <footer className="statusbar">

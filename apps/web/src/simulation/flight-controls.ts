@@ -7,7 +7,7 @@
  *
  * Standard Gamepad axes use negative Y when pushed forward and positive Y
  * when pulled back, so the Y value maps directly to positive nose-up pitch.
- * Keyboard arrows follow the same push/pull convention: Down pulls, Up pushes.
+ * Keyboard Arrow Up commands nose-up and Arrow Down commands nose-down; gamepad Y uses pull-back-positive.
  */
 export interface NormalizedFlightAxes {
   pitch: number;
@@ -32,7 +32,7 @@ export function normalizeKeyboardAxes(
 ): NormalizedFlightAxes {
   const gain = Math.max(0, Math.min(2, Number.isFinite(sensitivity) ? sensitivity : 1));
   return {
-    pitch: clamp(((keys.has("arrowdown") ? 1 : 0) - (keys.has("arrowup") ? 1 : 0)) * gain),
+    pitch: clamp(((keys.has("arrowup") ? 1 : 0) - (keys.has("arrowdown") ? 1 : 0)) * gain),
     roll: clamp(((keys.has("arrowright") ? 1 : 0) - (keys.has("arrowleft") ? 1 : 0)) * gain),
     yaw: clamp(((keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0)) * gain)
   };
@@ -49,4 +49,14 @@ export function normalizeGamepadAxes(
     pitch: applyControlDeadzone(pitchAxis, deadzone),
     yaw: applyControlDeadzone(yawAxis, deadzone)
   };
+}
+
+/** Returns neutral flight axes whenever browser focus is lost. */
+export function selectActiveFlightAxes(
+  keyboard: NormalizedFlightAxes,
+  gamepad: NormalizedFlightAxes | null,
+  focused: boolean
+): NormalizedFlightAxes {
+  if (!focused) return { pitch: 0, roll: 0, yaw: 0 };
+  return gamepad ?? keyboard;
 }

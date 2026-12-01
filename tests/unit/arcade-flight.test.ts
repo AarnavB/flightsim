@@ -146,9 +146,11 @@ describe("fixed-step clock", () => {
     expect(result.clampedDelta).toBeCloseTo(0.12);
     expect(result.steps).toBe(12);
     expect(applied).toHaveLength(12);
-    expect(result.droppedThisFrame).toBe(2);
-    expect(result.totalDroppedSteps).toBe(2);
-    expect(clock.droppedSteps).toBe(2);
+    expect(result.droppedByClamp).toBe(45);
+    expect(result.droppedByCatchUp).toBe(2);
+    expect(result.droppedThisFrame).toBe(47);
+    expect(result.totalDroppedSteps).toBe(47);
+    expect(clock.droppedSteps).toBe(47);
   });
 
   it("clears paused-time accumulation and resets dropped-step counters", () => {

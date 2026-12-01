@@ -59,3 +59,53 @@ test("changes spawn and pauses the simulation", async ({ page }) => {
   await expect(page.getByText("PAUSED").first()).toBeVisible();
   await page.getByRole("button", { name: "RESUME" }).click();
 });
+
+
+test("samples a continuous interpolated aircraft pose without forward/backward reversals", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("SIMULATION START").selectOption("airborne");
+  await page.waitForFunction(() => Boolean((window as Window & { __FLIGHTSIM_FRAME__?: unknown }).__FLIGHTSIM_FRAME__));
+  const positions = await page.evaluate(async () => {
+    const samples: number[] = [];
+    await new Promise<void>((resolve) => {
+      const collect = () => {
+        const pose = (window as Window & { __FLIGHTSIM_FRAME__?: { z: number } }).__FLIGHTSIM_FRAME__;
+        if (pose) samples.push(pose.z);
+        if (samples.length >= 90) resolve();
+        else requestAnimationFrame(collect);
+      };
+      requestAnimationFrame(collect);
+    });
+    return samples;
+  });
+  expect(positions.length).toBe(90);
+  expect(positions[positions.length - 1]).toBeLessThan(positions[0] - 25);
+  const deltas = positions.slice(1).map((value, index) => value - positions[index]);
+  // In the airborne spawn, forward motion is toward negative local Z. Small float noise is tolerated.
+  expect(Math.min(...deltas)).toBeGreaterThan(-2.5);
+  expect(Math.max(...deltas)).toBeLessThan(0.25);
+});
+
+test("keyboard pitch and roll inputs change aircraft attitude in the documented direction", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("SIMULATION START").selectOption("airborne");
+  await page.waitForFunction(() => Boolean((window as Window & { __FLIGHTSIM_FRAME__?: unknown }).__FLIGHTSIM_FRAME__));
+  const readAttitude = () => page.evaluate(() => {
+    const pose = (window as Window & { __FLIGHTSIM_FRAME__?: { pitchDeg: number; bankDeg: number } }).__FLIGHTSIM_FRAME__;
+    return pose ? { pitch: pose.pitchDeg, bank: pose.bankDeg } : null;
+  });
+  const initial = await readAttitude();
+  expect(initial).not.toBeNull();
+
+  await page.keyboard.down("ArrowUp");
+  await page.waitForTimeout(700);
+  await page.keyboard.up("ArrowUp");
+  const afterPitch = await readAttitude();
+  expect(afterPitch!.pitch).toBeGreaterThan(initial!.pitch);
+
+  await page.keyboard.down("ArrowRight");
+  await page.waitForTimeout(700);
+  await page.keyboard.up("ArrowRight");
+  const afterRoll = await readAttitude();
+  expect(afterRoll!.bank).toBeGreaterThan(initial!.bank);
+});
