@@ -19,6 +19,8 @@ export interface AircraftConfiguration {
   wingSpanM: number;
   meanChordM: number;
   aspectRatio: number;
+  /** Approximate trimmed angle of attack used by the educational stability model. */
+  trimAngleOfAttackRad: number;
   inertiaKgM2: { roll: number; pitch: number; yaw: number };
   controlSurfaces: {
     elevatorMaxDeflectionRad: number;
@@ -56,6 +58,7 @@ export const C172P_CONFIGURATION: AircraftConfiguration = {
   wingSpanM: 10.97,
   meanChordM: 1.49,
   aspectRatio: 7.43,
+  trimAngleOfAttackRad: 0.055,
   inertiaKgM2: { roll: 1_280, pitch: 1_820, yaw: 2_650 },
   controlSurfaces: {
     elevatorMaxDeflectionRad: 0.35, elevatorRateRadPerSecond: 1.2,
@@ -87,6 +90,7 @@ export const APU_DEMONSTRATION_CONFIGURATION: AircraftConfiguration = {
   wingSpanM: 16,
   meanChordM: 1.9,
   aspectRatio: 9.14,
+  trimAngleOfAttackRad: 0.045,
   inertiaKgM2: { roll: 18_000, pitch: 26_000, yaw: 34_000 },
   controlSurfaces: {
     elevatorMaxDeflectionRad: 0.30, elevatorRateRadPerSecond: 0.9,
@@ -111,6 +115,7 @@ export function validateAircraftConfiguration(config: AircraftConfiguration): st
     wingSpanM: config.wingSpanM,
     meanChordM: config.meanChordM,
     aspectRatio: config.aspectRatio,
+    trimAngleOfAttackRad: config.trimAngleOfAttackRad,
     maximumPowerW: config.engine.maximumPowerW,
     maximumRpm: config.engine.maximumRpm,
     idleRpm: config.engine.idleRpm
