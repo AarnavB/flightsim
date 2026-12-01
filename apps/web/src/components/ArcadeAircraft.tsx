@@ -5,6 +5,7 @@ import type { ArcadeSnapshot } from "../simulation/arcade-flight";
 import { setAircraftModelOrientation } from "../rendering/aircraft-orientation";
 
 type SnapshotRef = { current: ArcadeSnapshot | null };
+export type CockpitAction = "toggle-master" | "toggle-alternator" | "toggle-fuel" | "toggle-ignition" | "toggle-avionics" | "start-request" | "engine-shutdown";
 
 declare global {
   interface Window {
@@ -16,7 +17,10 @@ declare global {
 }
 
 /** Articulated procedural high-wing aircraft. Hinge angles come from the worker snapshot. */
-export function ArcadeAircraft({ snapshotRef }: { snapshotRef: SnapshotRef }) {
+export function ArcadeAircraft({ snapshotRef, onCockpitAction }: {
+  snapshotRef: SnapshotRef;
+  onCockpitAction: (action: CockpitAction) => void;
+}) {
   const root = useRef<THREE.Group>(null);
   const propeller = useRef<THREE.Group>(null);
   const leftAileron = useRef<THREE.Group>(null);
@@ -178,6 +182,44 @@ export function ArcadeAircraft({ snapshotRef }: { snapshotRef: SnapshotRef }) {
           </mesh>
         </group>
       ))}
+      {/* Clickable, generic system controls mounted on the in-view cockpit panel. */}
+      {([
+        { action: "toggle-master", x: -0.82, color: "#81bfa7" },
+        { action: "toggle-alternator", x: -0.50, color: "#8da8c1" },
+        { action: "toggle-fuel", x: -0.18, color: "#d0b27b" },
+        { action: "toggle-ignition", x: 0.18, color: "#d38d75" },
+        { action: "toggle-avionics", x: 0.50, color: "#93adcf" },
+        { action: "start-request", x: 0.82, color: "#7dbea2" }
+      ] as const).map(({ action, x, color }) => (
+        <group key={action} position={[x, 0.17, -0.865]}>
+          <mesh
+            rotation={[Math.PI / 2, 0, 0]}
+            onClick={(event) => {
+              event.stopPropagation();
+              onCockpitAction(action);
+            }}
+          >
+            <cylinderGeometry args={[0.055, 0.055, 0.055, 18]} />
+            <meshStandardMaterial color={color} roughness={0.32} metalness={0.48} />
+          </mesh>
+          <mesh position={[0, -0.085, 0.006]}>
+            <boxGeometry args={[0.12, 0.025, 0.016]} />
+            <meshStandardMaterial color="#82949a" roughness={0.75} />
+          </mesh>
+        </group>
+      ))}
+      <group position={[0.98, 0.17, -0.865]}>
+        <mesh
+          rotation={[Math.PI / 2, 0, 0]}
+          onClick={(event) => {
+            event.stopPropagation();
+            onCockpitAction("engine-shutdown");
+          }}
+        >
+          <cylinderGeometry args={[0.055, 0.055, 0.055, 18]} />
+          <meshStandardMaterial color="#c28d78" roughness={0.32} metalness={0.48} />
+        </mesh>
+      </group>
       <mesh position={[0, 0.17, -0.77]}>
         <torusGeometry args={[0.235, 0.024, 8, 32]} />
         <meshStandardMaterial color="#26343a" roughness={0.48} metalness={0.42} />
@@ -186,7 +228,7 @@ export function ArcadeAircraft({ snapshotRef }: { snapshotRef: SnapshotRef }) {
         <boxGeometry args={[0.07, 0.28, 0.07]} />
         <meshStandardMaterial color="#48585f" metalness={0.45} roughness={0.5} />
       </mesh>
-      <mesh position={[0, 0.74, -1.25]} scale={[0.84, 0.57, 1.12]} castShadow>
+      <mesh position={[0, 0.74, -1.25]} scale={[0.84, 0.57, 1.12]} castShadow raycast={() => null}>
         <sphereGeometry args={[1, 20, 14]} />
         <meshStandardMaterial color={glass} roughness={0.22} metalness={0.35} transparent opacity={0.88} />
       </mesh>
