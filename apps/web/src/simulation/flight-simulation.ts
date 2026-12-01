@@ -389,7 +389,7 @@ export class FlightSimulation {
       this.pausedState = true;
       this.controls = {
         pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0,
-        flaps: this.surfaceState.flapTarget
+        flaps: this.surfaceState.flapTarget, pitchTrim: 0
       };
     }
     this.sequence += 1;
