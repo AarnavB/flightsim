@@ -34,6 +34,17 @@ describe("normalized flight controls", () => {
     expect(selectActiveFlightAxes({ pitch: 1, roll: 1, yaw: 1 }, { pitch: -1, roll: -1, yaw: -1 }, false)).toEqual(neutral);
   });
 
+  it("steps elevator trim in both directions and clamps its range", () => {
+    const up = stepPitchTrim(0.2, true, false, 0.1);
+    const down = stepPitchTrim(0.2, false, true, 0.1);
+    expect(up).toBeGreaterThan(0.2);
+    expect(down).toBeLessThan(0.2);
+    expect(stepPitchTrim(0.99, true, false, 0.1)).toBe(1);
+    expect(stepPitchTrim(-0.99, false, true, 0.1)).toBe(-1);
+    expect(stepPitchTrim(0.4, true, true, 0.1)).toBeCloseTo(0.4, 5);
+    expect(stepPitchTrim(Number.NaN, true, false, Number.NaN)).toBe(0);
+  });
+
   it("uses keyboard and gamepad signs consistently while focused", () => {
     const keyboard = normalizeKeyboardAxes(new Set(["arrowup", "arrowright", "d"]));
     const gamepad = normalizeGamepadAxes(0.8, 0.8, 0.8);
