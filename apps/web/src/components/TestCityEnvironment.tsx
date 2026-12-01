@@ -54,6 +54,7 @@ function CityBuildings() {
     });
     mesh.current.instanceMatrix.needsUpdate = true;
     if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
+    mesh.current.computeBoundingSphere();
   }, [buildings]);
   return (
     <instancedMesh ref={mesh} args={[undefined, undefined, buildings.length]} castShadow receiveShadow>
@@ -156,18 +157,18 @@ export function TestCityEnvironment() {
       </mesh>
 
       {roadCoordinates.map((road, index) => (
-        <mesh key={"road-" + index} position={[road.x, -0.045, road.z]} rotation={[0, road.rotation ?? 0, 0]}>
+        <mesh key={"road-" + index} position={[road.x, 0.06, road.z]} rotation={[0, road.rotation ?? 0, 0]}>
           <boxGeometry args={[road.width, 0.08, road.length]} />
           <meshStandardMaterial color="#3b474b" roughness={0.95} />
         </mesh>
       ))}
       {Array.from({ length: 7 }, (_, index) => (
-        <mesh key={"park-" + index} position={[-1_650 + (index % 3) * 1_150, -0.015, -1_550 - Math.floor(index / 3) * 1_850]}>
+        <mesh key={"park-" + index} position={[-1_650 + (index % 3) * 1_150, 0.03, -1_550 - Math.floor(index / 3) * 1_850]}>
           <boxGeometry args={[380, 0.06, 310]} />
           <meshStandardMaterial color="#718a6e" roughness={1} />
         </mesh>
       ))}
-      <mesh position={[-2_100, -0.005, -3_800]} rotation={[0, -0.14, 0]}>
+      <mesh position={[-2_100, 0.025, -3_800]} rotation={[0, -0.14, 0]}>
         <boxGeometry args={[42, 0.04, 5_100]} />
         <meshStandardMaterial color="#4f8290" roughness={0.42} metalness={0.05} />
       </mesh>
