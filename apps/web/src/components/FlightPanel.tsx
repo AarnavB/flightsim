@@ -58,13 +58,15 @@ export function FlightPanel(props: {
       <div className="flight-panel-divider" />
       <span className="flight-select-label">FLIGHT INPUTS</span>
       <div className="control-guide">
-        <div><kbd>↑ ↓</kbd><span>Pitch input</span></div><div><kbd>← →</kbd><span>Roll input</span></div>
-        <div><kbd>A / D</kbd><span>Yaw input</span></div><div><kbd>W / S</kbd><span>Throttle</span></div>
-        <div><kbd>[ / ]</kbd><span>Flaps retract / extend</span></div><div><kbd>LB / RB</kbd><span>Gamepad flaps</span></div>
-        <div><kbd>SPACE</kbd><span>Ground brake</span></div><div><kbd>E</kbd><span>Master switch</span></div>
-        <div><kbd>V / 1–4</kbd><span>Camera</span></div><div><kbd>ESC</kbd><span>Pause</span></div>
-        <div><kbd>R</kbd><span>Reset</span></div><div><kbd>H</kbd><span>HUD</span></div>
-        <div><kbd>G</kbd><span>Startup guide</span></div>
+        <div><kbd>↑ / ↓</kbd><span>Elevator · pitch</span></div><div><kbd>← / →</kbd><span>Ailerons · roll</span></div>
+        <div><kbd>A / D</kbd><span>Rudder · yaw</span></div><div><kbd>W / S</kbd><span>Throttle increase / decrease</span></div>
+        <div><kbd>PGUP / PGDN</kbd><span>Elevator trim up / down</span></div><div><kbd>[ / ]</kbd><span>Flaps retract / extend</span></div>
+        <div><kbd>SPACE</kbd><span>Hold wheel brakes</span></div><div><kbd>LB / RB</kbd><span>Gamepad flaps</span></div>
+        <div><kbd>LT</kbd><span>Gamepad wheel brakes</span></div><div><kbd>DPAD ↑ / ↓</kbd><span>Gamepad trim</span></div>
+        <div><kbd>E / O</kbd><span>Master / alternator</span></div><div><kbd>F / I</kbd><span>Fuel / ignition</span></div>
+        <div><kbd>N</kbd><span>Avionics</span></div><div><kbd>ENTER / X</kbd><span>Engine start / shutdown</span></div>
+        <div><kbd>V / 1–4</kbd><span>Camera</span></div><div><kbd>ESC</kbd><span>Pause / resume</span></div>
+        <div><kbd>R</kbd><span>Reset aircraft</span></div><div><kbd>H / G</kbd><span>HUD / startup guide</span></div>
       </div>
       <label className="flight-select-label" htmlFor="flap-control">FLAP POSITION · RATE LIMITED</label>
       <select
