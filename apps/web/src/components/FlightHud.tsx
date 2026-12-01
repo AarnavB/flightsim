@@ -22,6 +22,8 @@ export function FlightHud({ snapshot, visible }: { snapshot: FlightSnapshot | nu
         <Metric label="VERTICAL · FPM" value={snapshot.verticalSpeedFpm.toFixed(0)} />
         <Metric label="PITCH" value={snapshot.pitchDeg.toFixed(1) + "°"} />
         <Metric label="BANK" value={snapshot.bankDeg.toFixed(1) + "°"} />
+        <Metric label="FLAPS" value={(snapshot.controlSurfaces.flapRad * 180 / Math.PI).toFixed(0) + "°"} />
+        <Metric label="LIFT" value={(snapshot.liftN / 1_000).toFixed(1) + " kN"} />
         <Metric label="ENGINE RPM" value={systems.engine.rpm.toFixed(0)} />
         <Metric label="FUEL · GAL" value={systems.fuel.quantityGallons.toFixed(1)} />
       </div>

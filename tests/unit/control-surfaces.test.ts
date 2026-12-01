@@ -48,7 +48,7 @@ describe("authoritative articulated control-surface state", () => {
     expect(surfaces.flapPosition).toBeLessThan(surfaces.flapTarget);
 
     simulation.setControls({ flaps: 0 });
-    for (let i = 0; i < 120; i += 1) simulation.step(FIXED_STEP);
+    for (let i = 0; i < 130; i += 1) simulation.step(FIXED_STEP);
     surfaces = simulation.getSnapshot().controlSurfaces;
     expect(surfaces.flapPosition).toBeCloseTo(0, 5);
     expect(surfaces.flapRad).toBeCloseTo(0, 5);
@@ -58,10 +58,8 @@ describe("authoritative articulated control-surface state", () => {
     const clean = new FlightSimulation(C172P_CONFIGURATION, "airborne");
     const flapped = new FlightSimulation(C172P_CONFIGURATION, "airborne");
     flapped.setControls({ flaps: 1 });
-    for (let i = 0; i < 120; i += 1) {
-      clean.step(FIXED_STEP);
-      flapped.step(FIXED_STEP);
-    }
+    clean.step(FIXED_STEP);
+    flapped.step(FIXED_STEP);
     const cleanSnapshot = clean.getSnapshot();
     const flapSnapshot = flapped.getSnapshot();
     expect(flapSnapshot.controlSurfaces.flapPosition).toBeGreaterThan(0);

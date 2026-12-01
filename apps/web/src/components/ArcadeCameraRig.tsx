@@ -3,6 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { ArcadeSnapshot } from "../simulation/arcade-flight";
 import { RESET_CAMERA_EVENT } from "../camera/camera-motion";
+import { setAircraftModelOrientation } from "../rendering/aircraft-orientation";
 
 export type CameraMode = "cockpit" | "chase" | "orbit" | "free";
 type SnapshotRef = { current: ArcadeSnapshot | null };
@@ -95,13 +96,7 @@ export function ArcadeCameraRig({ snapshotRef, mode }: { snapshotRef: SnapshotRe
     if (!snapshot) return;
     const dt = Math.min(delta, 0.05);
     targetPosition.current.set(snapshot.position.x, snapshot.position.y, snapshot.position.z);
-    rotation.current.set(
-      THREE.MathUtils.degToRad(snapshot.pitchDeg),
-      -THREE.MathUtils.degToRad(snapshot.headingDeg),
-      -THREE.MathUtils.degToRad(snapshot.bankDeg),
-      "YXZ"
-    );
-    orientation.current.setFromEuler(rotation.current);
+    setAircraftModelOrientation(orientation.current, snapshot.orientation);
     forward.current.set(0, 0, -1).applyQuaternion(orientation.current).normalize();
     up.current.set(0, 1, 0).applyQuaternion(orientation.current).normalize();
 

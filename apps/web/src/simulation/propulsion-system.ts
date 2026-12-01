@@ -14,6 +14,6 @@ export class PropulsionSystem {
     if (engine.state !== "running" || engine.powerW <= 0) return 0;
     const conversionEfficiency = configuration.engine.propeller === "fixed-pitch" ? 0.78 : 0.72;
     const denominator = Math.max(14, Math.abs(trueAirspeedMps));
-    return Math.min(2_100, engine.powerW * conversionEfficiency / denominator);
+    return Math.min(2_600, engine.powerW * conversionEfficiency / denominator);
   }
 }

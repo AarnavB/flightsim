@@ -14,6 +14,7 @@ import type { CameraMode } from "./components/ArcadeCameraRig";
 import { RESET_CAMERA_EVENT, cameraMotion } from "./camera/camera-motion";
 import { normalizeGamepadAxes, normalizeKeyboardAxes, selectActiveFlightAxes } from "./simulation/flight-controls";
 import { SnapshotInterpolator } from "./simulation/snapshot-interpolator";
+import { C172P_CONFIGURATION } from "./simulation/aircraft-config";
 
 type WorkerMessage =
   | { type: "ready" }
@@ -39,6 +40,8 @@ export default function App() {
   const menusActive = useRef(false);
   menusActive.current = settings || debug;
   const throttle = useRef(0);
+  const flapTarget = useRef(0);
+  const previousFlapButtons = useRef({ extend: false, retract: false });
   const lastHudUpdate = useRef(0);
   const cameraModes: CameraMode[] = ["cockpit", "chase", "orbit", "free"];
   const snapshotInterpolator = useMemo(() => new SnapshotInterpolator(16), []);
@@ -59,6 +62,25 @@ export default function App() {
     }
     worker.postMessage(message);
   }, [worker, snapshotInterpolator]);
+
+  const changeFlapTarget = useCallback((direction: number) => {
+    const detents = C172P_CONFIGURATION.controlSurfaces.flapDetents;
+    let index = 0;
+    detents.forEach((detent, candidate) => {
+      if (detent <= flapTarget.current + 1e-4) index = candidate;
+    });
+    const next = Math.max(0, Math.min(detents.length - 1, index + direction));
+    flapTarget.current = detents[next];
+    send({ type: "controls", controls: { flaps: flapTarget.current } });
+  }, [send]);
+
+  const setFlaps = useCallback((value: number) => {
+    const detents = C172P_CONFIGURATION.controlSurfaces.flapDetents;
+    const requested = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+    flapTarget.current = detents.reduce((nearest, detent) =>
+      Math.abs(detent - requested) < Math.abs(nearest - requested) ? detent : nearest, detents[0]);
+    send({ type: "controls", controls: { flaps: flapTarget.current } });
+  }, [send]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent<WorkerMessage>) => {
@@ -122,10 +144,16 @@ export default function App() {
         ? normalizeGamepadAxes(pad.axes[0] ?? 0, pad.axes[1] ?? 0, pad.axes[2] ?? 0)
         : null;
       const activeAxes = selectActiveFlightAxes(keyboardAxes, gamepadAxes, focused);
+      const extendFlaps = Boolean(focused && pad?.buttons[5]?.pressed);
+      const retractFlaps = Boolean(focused && pad?.buttons[4]?.pressed);
+      if (extendFlaps && !previousFlapButtons.current.extend) changeFlapTarget(1);
+      if (retractFlaps && !previousFlapButtons.current.retract) changeFlapTarget(-1);
+      previousFlapButtons.current = { extend: extendFlaps, retract: retractFlaps };
       const current: ArcadeControls = {
         ...activeAxes,
         throttle: throttle.current,
-        brake: focused && down.has(" ") ? 1 : 0
+        brake: focused && down.has(" ") ? 1 : 0,
+        flaps: flapTarget.current
       };
       if (focused && pad) {
         const throttleAxis = pad.axes[5] ?? pad.axes[3];
@@ -150,7 +178,7 @@ export default function App() {
       send({ type: "controls", controls: current });
     }, 16);
     return () => window.clearInterval(interval);
-  }, [send]);
+  }, [send, changeFlapTarget]);
 
   useEffect(() => {
     const activeElementIsControl = (target: EventTarget | null) => {
@@ -161,12 +189,17 @@ export default function App() {
       if (activeElementIsControl(event.target)) return;
       const key = event.key.toLowerCase();
       if (menusActive.current && key !== "h" && key !== "g" && key !== "escape") return;
-      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "escape"].includes(key)) event.preventDefault();
+      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "escape", "[", "]"].includes(key)) event.preventDefault();
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "a", "d", "w", "s"].includes(key)) keys.current.add(key);
       if (event.repeat) return;
+      if (key === "]") changeFlapTarget(1);
+      if (key === "[") changeFlapTarget(-1);
       if (key === "e") send({ type: "toggle-power" });
       if (key === "escape") send({ type: "toggle-pause" });
-      if (key === "r") send({ type: "reset" });
+      if (key === "r") {
+        flapTarget.current = 0;
+        send({ type: "reset" });
+      }
       if (key === "h") setHudVisible((value) => !value);
       if (key === "g") setGuideVisible((value) => !value);
       if (key === "v") setCameraMode((value) => cameraModes[(cameraModes.indexOf(value) + 1) % cameraModes.length]);
@@ -192,7 +225,7 @@ export default function App() {
       window.removeEventListener("focus", focus);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [send]);
+  }, [send, changeFlapTarget]);
 
   const toggleFullscreen = useCallback(async () => {
     try {
@@ -209,10 +242,12 @@ export default function App() {
   }, []);
   const spawn = useCallback((preset: SpawnPreset) => {
     throttle.current = preset === "airborne" ? 0.72 : 0;
+    flapTarget.current = 0;
     send({ type: "spawn", preset });
   }, [send]);
   const togglePause = useCallback(() => send({ type: "toggle-pause" }), [send]);
   const reset = useCallback(() => {
+    flapTarget.current = 0;
     send({ type: "reset" });
     resetCamera();
   }, [send, resetCamera]);
@@ -239,6 +274,9 @@ export default function App() {
         <FlightHud snapshot={snapshot} visible={hudVisible} />
         <FlightPanel
           snapshot={snapshot}
+          onFlapsChange={setFlaps}
+          flapDetents={C172P_CONFIGURATION.controlSurfaces.flapDetents}
+          flapMaxDeflectionDeg={C172P_CONFIGURATION.controlSurfaces.flapMaxDeflectionRad * 180 / Math.PI}
           spawn={spawn}
           togglePower={() => send({ type: "toggle-master" })}
           togglePause={togglePause}

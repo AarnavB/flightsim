@@ -23,6 +23,12 @@ declare global {
       headingDeg: number;
       timestamp: number;
       sequence: number;
+      orientation: { x: number; y: number; z: number; w: number };
+      velocityRender: { x: number; y: number; z: number };
+      controlSurfaces: {
+        elevatorRad: number; leftAileronRad: number; rightAileronRad: number;
+        rudderRad: number; flapRad: number; flapPosition: number; flapTarget: number;
+      };
     } | null;
   }
 }
@@ -108,16 +114,20 @@ export function WorldScene(props: {
         bankDeg: snapshot.bankDeg,
         headingDeg: snapshot.headingDeg,
         timestamp: snapshot.timestamp,
-        sequence: snapshot.sequence
+        sequence: snapshot.sequence,
+        orientation: { ...snapshot.orientation },
+        velocityRender: { ...snapshot.velocityRender },
+        controlSurfaces: { ...snapshot.controlSurfaces }
       } : null;
     }
     if (snapshot) {
       anchor.set(snapshot.position.x, snapshot.position.y, snapshot.position.z);
-      const heading = THREE.MathUtils.degToRad(snapshot.headingDeg);
+      // Prefetch follows the authoritative ground-relative ENU velocity,
+      // including wind, sideslip and banked turns, rather than heading alone.
       worldVelocity.set(
-        Math.sin(heading) * snapshot.speed,
-        snapshot.climbRate,
-        -Math.cos(heading) * snapshot.speed
+        snapshot.velocityRender.x,
+        snapshot.velocityRender.y,
+        snapshot.velocityRender.z
       );
       streamer.updateFrame(perspectiveCamera, { velocity: worldVelocity }, anchor);
     } else {

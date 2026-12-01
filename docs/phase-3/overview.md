@@ -20,6 +20,14 @@ The state includes local position, body-frame velocity, body angular velocity an
 
 The aerodynamic approximation models dynamic pressure, lift coefficient response, parasite and induced drag, side force, angle of attack, sideslip, control authority and a simple stall-region transition. Density is derived from configurable pressure and temperature. Wind is configurable as east/north local components.
 
+### Stage 3.2 articulated control surfaces
+
+Aircraft profiles define maximum deflection and rate for the elevator, ailerons, rudder and flaps, plus flap detents and flap lift/drag increments. The C172P has independently represented left/right ailerons, split left/right elevators, an independently pivoted rudder and two inboard flap panels. The visual mesh reads only the authoritative worker snapshot: hinge deflections are rate-limited in `FlightSimulation`, timestamp-interpolated with the same render timeline as the aircraft pose, and applied to pivot groups around trailing-edge hinge lines. This is not a second animation clock.
+
+Pilot inputs are not copied directly into the mesh. Elevator, aileron and rudder deflections are represented in radians and used by the aerodynamic moment calculation. Ailerons move in opposite directions. Flaps move between aircraft-profile detents and contribute configured lift and drag increments, with a small pitch-moment adjustment. The UI offers flap detents, keyboard `[ / ]`, and standard gamepad bumpers. These parameters are educational tuning assumptions, not measured C172P control derivatives.
+
+The aircraft model frame is right/up/back on +X/+Y/+Z with its nose toward -Z. A fixed basis conversion maps the simulation's body-FRD-to-NED quaternion into model-local-to-render-ENU space. The camera and exterior mesh use this same interpolated quaternion; they no longer reconstruct separate orientations from Euler attitude values.
+
 ### Explicit approximations and limitations
 
 - The current coefficients, mass/inertia and control derivatives are engineering placeholders, not verified or manufacturer-published coefficients.
@@ -27,7 +35,7 @@ The aerodynamic approximation models dynamic pressure, lift coefficient response
 - The `PropulsionSystem` is a compact normalized piston-engine/fixed-pitch-propeller approximation. It does not reproduce engine maps, mixture, carburettor physics, propeller blade-element aerodynamics, magneto timing or validated thermal limits.
 - Ground contact is a local height clamp with simplified velocity damping, not a full landing-gear, tyre, runway-friction or terrain-collision model.
 - Instruments are derived from simulation snapshots but indicated airspeed, altitude, vertical speed and other readouts remain approximate. No vacuum gyro, pitot-static failure, magnetic variation, barometric setting or certified instrument-error model is implemented.
-- The aircraft mesh and cockpit interior are not a detailed or scale-accurate C172P. The current Stage 2 procedural high-wing exterior remains a temporary visual.
+- The aircraft mesh and cockpit interior are not a detailed or scale-accurate C172P. The procedural exterior has articulated trailing-edge surfaces, but it is not a manufacturer-accurate exterior or measured hinge/geometry model.
 - The optional APU profile is a fictional architecture test. It is not a real aircraft system model. Hydraulics, pneumatics, detailed turbine dynamics, electrical load shedding and independent engine-specific controls are future work.
 
 ## Aircraft systems
@@ -93,3 +101,14 @@ The browser now buffers monotonically sequenced worker snapshots, rejects duplic
 Input values use aircraft attitude semantics centrally: positive pitch is nose-up, positive roll lowers the right wing, and positive yaw turns right. Keyboard arrows and standard gamepad axes are normalized to those same semantics. The aircraft renderer applies the documented FRD-to-ENU mesh sign conversion; camera mouse-look remains independent.
 
 Tests cover deterministic fallback, installed local DEM/land-cover sampling, position and quaternion interpolation, reset and ordering, keyboard/gamepad deadzones and focus reset, plus direction of flight-model attitude response. Playwright scenarios sample the actual rendered interpolation pose and check directional inputs. These are software regression tests only, not aircraft certification or flight validation. On commit `58dbec68a81519c00f5c4080824d47e27e316463`, GitHub Actions passed source hygiene, TypeScript, 11 unit/integration test files (54 tests), all 9 Playwright browser tests, and the Vite production build. The optional regional scenery-data builder has not been run because its USGS DEM, NLCD and OSM input files were not supplied; no populated geographic pack or measured performance result is claimed.
+
+
+## Stage 3.2 implementation and validation notes
+
+The Stage 3.2 branch adds profile-configured surface deflection state and flap detents, timestamped visual surface pose, body-to-render quaternion mapping, runway-normal contact handling and force diagnostics. The runway contact constraint is expressed in local NED because local down is the runway-normal axis; FRD body-Z is not world vertical during pitch/bank manoeuvres. Altitude remains the render-frame ENU Y position in metres, and HUD altitude is converted from that same position to feet.
+
+The approximate thrust model's prior 2,100 N output cap has been raised to 2,600 N following the runway acceleration investigation. This is a software tuning cap, not a validated propeller thrust curve. The new runway take-off, airborne climb, control-surface, attitude-mapping and numerical-stability tests are regression targets; CI results must be checked against the exact Stage 3.2 commit before reporting them as passed.
+
+The geographic streamer keeps an aircraft-centred coarse coverage ring resident in addition to camera-frustum detail selection, predicts future coverage from ground-relative ENU velocity, permits higher configured maximum LODs, validates terrain indices/attributes/normals/bounds, and extends DEM-edge terrain heights from the nearest installed boundary sample plus deterministic synthetic relief. This is a graceful synthetic extension, not real source-data coverage. **No 3DEP, NLCD or OSM regional dataset is installed or claimed by this change.** The local install script still requires source downloads and GDAL/PROJ vertical-grid prerequisites described in [offline scenery installation](../data/scenery-installation.md).
+
+The browser/unit tests are automated regression checks, not flight validation. No FPS benchmark, manual extreme-attitude screenshot or survey-grade geographic accuracy result is claimed by this implementation note.

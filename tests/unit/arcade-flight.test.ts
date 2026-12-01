@@ -112,6 +112,50 @@ describe("Stage 3 flight simulation core", () => {
     expect(after.position).not.toEqual(before.position);
   });
 
+  it("lifts off from the runway through integrated thrust and aerodynamic forces", () => {
+    const simulation = new FlightSimulation(C172P_CONFIGURATION, "runway");
+    prepareEngine(simulation);
+    simulation.setControls({ throttle: 1, pitch: 0.3 });
+    const initial = simulation.getSnapshot();
+    expect(initial.onGround).toBe(true);
+
+    // Deterministic 40-second runway acceleration/rotation scenario.
+    for (let i = 0; i < 4_800; i += 1) simulation.step(1 / 120);
+    const final = simulation.getSnapshot();
+
+    expect(final.thrustN).toBeGreaterThan(0);
+    expect(final.liftN).toBeGreaterThan(0);
+    expect(final.position.y).toBeGreaterThan(initial.position.y + 1);
+    expect(final.altitudeFt).toBeGreaterThan(initial.altitudeFt + 3);
+    expect(final.onGround).toBe(false);
+  });
+
+  it("keeps quaternion and pose telemetry finite through aggressive bounded control reversals", () => {
+    const simulation = new FlightSimulation(C172P_CONFIGURATION, "airborne");
+    for (let i = 0; i < 3_600; i += 1) {
+      const phase = Math.floor(i / 240) % 4;
+      simulation.setControls({
+        pitch: phase === 0 || phase === 2 ? 0.9 : -0.9,
+        roll: phase < 2 ? 0.8 : -0.8,
+        yaw: phase % 2 === 0 ? 0.6 : -0.6,
+        throttle: 0.8
+      });
+      simulation.step(1 / 120);
+      const snapshot = simulation.getSnapshot();
+      expect(Object.values(snapshot.position).every(Number.isFinite)).toBe(true);
+      expect(Object.values(snapshot.orientation).every(Number.isFinite)).toBe(true);
+      expect(Math.hypot(
+        snapshot.orientation.x, snapshot.orientation.y,
+        snapshot.orientation.z, snapshot.orientation.w
+      )).toBeCloseTo(1, 5);
+      expect(snapshot.controlSurfaces && Object.values(snapshot.controlSurfaces).every(Number.isFinite)).toBe(true);
+      expect(Math.hypot(
+        snapshot.angularVelocityBody.x, snapshot.angularVelocityBody.y, snapshot.angularVelocityBody.z
+      )).toBeLessThan(8);
+      expect(snapshot.paused).toBe(false);
+    }
+  });
+
   it("publishes atmosphere-derived density and responds to environmental changes", () => {
     const simulation = new FlightSimulation();
     const seaLevelDensity = simulation.getSnapshot().densityKgM3;

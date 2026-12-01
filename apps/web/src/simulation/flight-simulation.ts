@@ -5,16 +5,29 @@ import { EnvironmentalSystem } from "./environmental-system";
 import { PropulsionSystem } from "./propulsion-system";
 
 export type SpawnPreset = "runway" | "parking" | "airborne";
-export interface FlightControls { pitch: number; roll: number; yaw: number; throttle: number; brake: number }
+export interface FlightControls { pitch: number; roll: number; yaw: number; throttle: number; brake: number; flaps: number }
 export interface EnvironmentConfiguration {
   temperatureC: number; pressureHpa: number; windEastMps: number; windNorthMps: number; visibilityKm: number;
 }
 export interface Vec3 { x: number; y: number; z: number }
-interface Quaternion { x: number; y: number; z: number; w: number }
+export interface FlightQuaternion { x: number; y: number; z: number; w: number }
+type Quaternion = FlightQuaternion;
+
+export interface ControlSurfaceState {
+  elevatorRad: number;
+  leftAileronRad: number;
+  rightAileronRad: number;
+  rudderRad: number;
+  flapRad: number;
+  flapPosition: number;
+  flapTarget: number;
+}
 
 export interface FlightSnapshot {
-  sequence: number; timestamp: number; position: Vec3; headingDeg: number; pitchDeg: number; bankDeg: number;
+  sequence: number; timestamp: number; position: Vec3; velocityRender: Vec3; orientation: FlightQuaternion;
+  controlSurfaces: ControlSurfaceState; angularVelocityBody: Vec3; headingDeg: number; pitchDeg: number; bankDeg: number;
   speed: number; throttle: number; powered: boolean; paused: boolean; onGround: boolean; climbRate: number;
+  liftN: number; dragN: number; thrustN: number;
   spawn: SpawnPreset; droppedSteps: number; airspeedKts: number; groundSpeedKts: number;
   altitudeFt: number; verticalSpeedFpm: number; angleOfAttackDeg: number; sideslipDeg: number;
   stalled: boolean; densityKgM3: number; temperatureC: number; pressureHpa: number;
@@ -39,6 +52,12 @@ const cross = (a: Vec3, b: Vec3): Vec3 => ({
   x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x
 });
 const magnitude = (v: Vec3): number => Math.sqrt(dot(v, v));
+const approach = (current: number, target: number, maxDelta: number): number =>
+  current + clamp(target - current, -maxDelta, maxDelta);
+const finiteVector = (v: Vec3): boolean =>
+  Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
+const finiteQuaternion = (q: Quaternion): boolean =>
+  Number.isFinite(q.x) && Number.isFinite(q.y) && Number.isFinite(q.z) && Number.isFinite(q.w);
 const multiplyQuaternion = (a: Quaternion, b: Quaternion): Quaternion => ({
   x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
   y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
@@ -46,7 +65,10 @@ const multiplyQuaternion = (a: Quaternion, b: Quaternion): Quaternion => ({
   w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
 });
 const normaliseQuaternion = (q: Quaternion): Quaternion => {
-  const length = Math.hypot(q.x, q.y, q.z, q.w) || 1;
+  if (!finiteQuaternion(q)) return q;
+  const length = Math.hypot(q.x, q.y, q.z, q.w);
+  if (!Number.isFinite(length)) return q;
+  if (length < 1e-12) return { x: 0, y: 0, z: 0, w: 1 };
   return { x: q.x / length, y: q.y / length, z: q.z / length, w: q.w / length };
 };
 const axisAngle = (axis: Vec3, angle: number): Quaternion => {
@@ -83,7 +105,14 @@ export class FlightSimulation {
   readonly propulsion = new PropulsionSystem();
   get environment(): EnvironmentConfiguration { return this.environmentSystem.getSnapshot(); }
   get paused(): boolean { return this.pausedState; }
-  private controls: FlightControls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 };
+  private controls: FlightControls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flaps: 0 };
+  private surfaceState: ControlSurfaceState = {
+    elevatorRad: 0, leftAileronRad: 0, rightAileronRad: 0, rudderRad: 0,
+    flapRad: 0, flapPosition: 0, flapTarget: 0
+  };
+  private lastLiftN = 0;
+  private lastDragN = 0;
+  private lastThrustN = 0;
   private position: Vec3;
   private bodyVelocity: Vec3;
   private orientation: Quaternion = orientationFromAttitude(0, 0, 0);
@@ -109,8 +138,16 @@ export class FlightSimulation {
       roll: clamp(controls.roll ?? this.controls.roll, -1, 1),
       yaw: clamp(controls.yaw ?? this.controls.yaw, -1, 1),
       throttle: clamp(controls.throttle ?? this.controls.throttle, 0, 1),
-      brake: clamp(controls.brake ?? this.controls.brake, 0, 1)
+      brake: clamp(controls.brake ?? this.controls.brake, 0, 1),
+      flaps: this.nearestFlapDetent(controls.flaps ?? this.controls.flaps)
     };
+  }
+
+  private nearestFlapDetent(value: number): number {
+    const requested = clamp(value, 0, 1);
+    return this.configuration.controlSurfaces.flapDetents.reduce((nearest, detent) =>
+      Math.abs(detent - requested) < Math.abs(nearest - requested) ? detent : nearest,
+    this.configuration.controlSurfaces.flapDetents[0]);
   }
 
   setEnvironment(next: Partial<EnvironmentConfiguration>): void {
@@ -142,7 +179,14 @@ export class FlightSimulation {
     this.bodyVelocity = preset === "airborne" ? { x: 46, y: 0, z: 4.2 } : { x: 0, y: 0, z: 0 };
     this.orientation = orientationFromAttitude(0, preset === "airborne" ? 0.04 : 0, 0);
     this.angularVelocity = { x: 0, y: 0, z: 0 };
-    this.controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 };
+    this.controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flaps: 0 };
+    this.surfaceState = {
+      elevatorRad: 0, leftAileronRad: 0, rightAileronRad: 0, rudderRad: 0,
+      flapRad: 0, flapPosition: 0, flapTarget: 0
+    };
+    this.lastLiftN = 0;
+    this.lastDragN = 0;
+    this.lastThrustN = 0;
     this.sequence = 0;
   }
 
@@ -155,7 +199,46 @@ export class FlightSimulation {
   step(dt: number): void {
     if (this.pausedState || !Number.isFinite(dt) || dt <= 0) return;
     const step = Math.min(dt, 1 / 60);
+    const previousState = {
+      position: { ...this.position },
+      bodyVelocity: { ...this.bodyVelocity },
+      orientation: { ...this.orientation },
+      angularVelocity: { ...this.angularVelocity },
+      surfaceState: { ...this.surfaceState },
+      liftN: this.lastLiftN,
+      dragN: this.lastDragN,
+      thrustN: this.lastThrustN
+    };
     this.systems.update(step, this.controls.throttle);
+
+    const surfaceConfig = this.configuration.controlSurfaces;
+    this.surfaceState.elevatorRad = approach(
+      this.surfaceState.elevatorRad,
+      -this.controls.pitch * surfaceConfig.elevatorMaxDeflectionRad,
+      surfaceConfig.elevatorRateRadPerSecond * step
+    );
+    this.surfaceState.leftAileronRad = approach(
+      this.surfaceState.leftAileronRad,
+      this.controls.roll * surfaceConfig.aileronMaxDeflectionRad,
+      surfaceConfig.aileronRateRadPerSecond * step
+    );
+    this.surfaceState.rightAileronRad = approach(
+      this.surfaceState.rightAileronRad,
+      -this.controls.roll * surfaceConfig.aileronMaxDeflectionRad,
+      surfaceConfig.aileronRateRadPerSecond * step
+    );
+    this.surfaceState.rudderRad = approach(
+      this.surfaceState.rudderRad,
+      this.controls.yaw * surfaceConfig.rudderMaxDeflectionRad,
+      surfaceConfig.rudderRateRadPerSecond * step
+    );
+    this.surfaceState.flapPosition = approach(
+      this.surfaceState.flapPosition,
+      this.controls.flaps,
+      surfaceConfig.flapRatePerSecond * step
+    );
+    this.surfaceState.flapTarget = this.controls.flaps;
+    this.surfaceState.flapRad = this.surfaceState.flapPosition * surfaceConfig.flapMaxDeflectionRad;
 
     const config = this.configuration;
     const density = this.environmentSystem.densityKgM3;
@@ -170,13 +253,15 @@ export class FlightSimulation {
     const beta = Math.asin(clamp(airVelocity.y / safeAirspeed, -1, 1));
     const qbar = 0.5 * density * airspeed * airspeed;
     const aspectRatio = config.aspectRatio;
-    const rawCl = 5.1 * alpha;
+    const flapPosition = this.surfaceState.flapPosition;
+    const rawCl = 5.1 * alpha + surfaceConfig.flapLiftCoefficientIncrement * flapPosition;
     const stallAlpha = 0.27;
     const stallBlend = clamp((Math.abs(alpha) - stallAlpha) / 0.22, 0, 1);
     const cl = clamp(rawCl, -0.85, 1.35) * (1 - 0.38 * stallBlend);
     const inducedDrag = cl * cl / (Math.PI * 0.82 * aspectRatio);
     const parasiteDrag = 0.032;
-    const cd = parasiteDrag + inducedDrag + stallBlend * 0.12;
+    const cd = parasiteDrag + inducedDrag + stallBlend * 0.12 +
+      surfaceConfig.flapDragCoefficientIncrement * flapPosition;
     const dragMagnitude = qbar * config.wingAreaM2 * cd;
     const liftMagnitude = qbar * config.wingAreaM2 * cl;
     const sideMagnitude = -beta * qbar * config.wingAreaM2 * 0.72;
@@ -193,9 +278,10 @@ export class FlightSimulation {
     const thrust = this.propulsion.calculateThrust(config, engine, airspeed);
     const groundFriction = this.position.y <= 1.401 ? Math.sign(this.bodyVelocity.x) * (28 + this.controls.brake * 1_900) : 0;
     const controlAuthority = clamp(qbar / 850, 0, 1.25);
-    const elevator = this.controls.pitch * 0.32;
-    const aileron = this.controls.roll * 0.30;
-    const rudder = this.controls.yaw * 0.28;
+    const elevator = -this.surfaceState.elevatorRad / surfaceConfig.elevatorMaxDeflectionRad;
+    const aileron = (this.surfaceState.leftAileronRad - this.surfaceState.rightAileronRad) /
+      (2 * surfaceConfig.aileronMaxDeflectionRad);
+    const rudder = this.surfaceState.rudderRad / surfaceConfig.rudderMaxDeflectionRad;
     const p = this.angularVelocity.x;
     const q = this.angularVelocity.y;
     const r = this.angularVelocity.z;
@@ -204,7 +290,7 @@ export class FlightSimulation {
     // Elevator authority must overcome the static angle-of-attack restoring moment
     // at normal manoeuvring inputs; 0.065 made even full nose-up input pitch down.
     const pitchMoment = qbar * config.wingAreaM2 * config.meanChordM *
-      (0.42 * elevator - 0.92 * alpha - 0.48 * q);
+      (0.42 * elevator - 0.92 * alpha - 0.48 * q - 0.055 * flapPosition);
     const yawMoment = qbar * config.wingAreaM2 * config.wingSpanM *
       (0.032 * rudder - 0.14 * beta - 0.30 * r);
     const inertia = config.inertiaKgM2;
@@ -215,34 +301,73 @@ export class FlightSimulation {
     };
     this.angularVelocity = add(this.angularVelocity, scale(angularAcceleration, step * controlAuthority));
 
-    const angularQuaternion: Quaternion = {
-      x: this.angularVelocity.x, y: this.angularVelocity.y, z: this.angularVelocity.z, w: 0
-    };
-    const qdot = multiplyQuaternion(this.orientation, angularQuaternion);
-    this.orientation = normaliseQuaternion({
-      x: this.orientation.x + 0.5 * qdot.x * step,
-      y: this.orientation.y + 0.5 * qdot.y * step,
-      z: this.orientation.z + 0.5 * qdot.z * step,
-      w: this.orientation.w + 0.5 * qdot.w * step
-    });
+    // Exponential-map quaternion integration preserves body-rate rotation
+    // over this fixed step without reconstructing the state from Euler angles.
+    const angularSpeed = magnitude(this.angularVelocity);
+    if (angularSpeed > 1e-8) {
+      const deltaOrientation = axisAngle(
+        scale(this.angularVelocity, 1 / angularSpeed),
+        angularSpeed * step
+      );
+      this.orientation = normaliseQuaternion(multiplyQuaternion(this.orientation, deltaOrientation));
+    }
 
     const gravityBody = inverseRotate(this.orientation, { x: 0, y: 0, z: GRAVITY });
     const coriolis = cross(this.angularVelocity, this.bodyVelocity);
     const forceBody = add(aerodynamic, { x: thrust - groundFriction, y: 0, z: 0 });
-    const acceleration = add(
+    const accelerationBody = add(
       scale(forceBody, 1 / config.massKg),
       add(gravityBody, scale(coriolis, -1))
     );
-    this.bodyVelocity = add(this.bodyVelocity, scale(acceleration, step));
+
+    // Runway contact is a unilateral constraint in the navigation frame.
+    // FRD body-Z is not the world vertical axis once the aircraft pitches or
+    // banks. Cancel only world-down acceleration while supported by the
+    // runway; preserve the horizontal acceleration needed to accelerate and
+    // the negative-NED-Z component that lifts the aircraft away from ground.
+    const velocityNedBeforeContact = rotate(this.orientation, this.bodyVelocity);
+    const accelerationNed = rotate(this.orientation, accelerationBody);
+    if (this.position.y <= 1.401 && velocityNedBeforeContact.z >= -0.05) {
+      accelerationNed.z = Math.min(0, accelerationNed.z);
+    }
+    const constrainedAccelerationBody = inverseRotate(this.orientation, accelerationNed);
+    this.bodyVelocity = add(this.bodyVelocity, scale(constrainedAccelerationBody, step));
 
     const velocityNed = rotate(this.orientation, this.bodyVelocity);
     const velocityRender = nedToRender(velocityNed);
     this.position = add(this.position, scale(velocityRender, step));
     if (this.position.y <= 1.4) {
       this.position.y = 1.4;
-      const velocityAfterContact = inverseRotate(this.orientation, velocityNed);
-      this.bodyVelocity = { x: velocityAfterContact.x, y: velocityAfterContact.y, z: 0 };
+      // NED Z is positive down. Remove only the residual downward velocity
+      // from contact; never zero body-Z or an upward take-off velocity.
+      if (velocityNed.z > 0) velocityNed.z = 0;
+      this.bodyVelocity = inverseRotate(this.orientation, velocityNed);
       this.angularVelocity = scale(this.angularVelocity, 0.94);
+    }
+    this.lastLiftN = Math.abs(liftMagnitude);
+    this.lastDragN = dragMagnitude;
+    this.lastThrustN = thrust;
+
+    const surfaceValues = Object.values(this.surfaceState);
+    if (!finiteVector(this.position) || !finiteVector(this.bodyVelocity) ||
+        !finiteVector(this.angularVelocity) || !finiteQuaternion(this.orientation) ||
+        !surfaceValues.every(Number.isFinite) ||
+        ![this.lastLiftN, this.lastDragN, this.lastThrustN].every(Number.isFinite)) {
+      // Fail closed: never publish a corrupt pose. Hold the last finite state and
+      // pause for diagnosis instead of allowing NaNs to reach the renderer.
+      this.position = previousState.position;
+      this.bodyVelocity = previousState.bodyVelocity;
+      this.orientation = normaliseQuaternion(previousState.orientation);
+      this.angularVelocity = previousState.angularVelocity;
+      this.surfaceState = previousState.surfaceState;
+      this.lastLiftN = previousState.liftN;
+      this.lastDragN = previousState.dragN;
+      this.lastThrustN = previousState.thrustN;
+      this.pausedState = true;
+      this.controls = {
+        pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0,
+        flaps: this.surfaceState.flapTarget
+      };
     }
     this.sequence += 1;
   }
@@ -263,6 +388,13 @@ export class FlightSimulation {
     return {
       sequence: this.sequence, timestamp,
       position: { ...this.position },
+      velocityRender: { ...velocityRender },
+      orientation: { ...this.orientation },
+      controlSurfaces: { ...this.surfaceState },
+      angularVelocityBody: { ...this.angularVelocity },
+      liftN: this.lastLiftN,
+      dragN: this.lastDragN,
+      thrustN: this.lastThrustN,
       headingDeg: attitude.heading * RAD_TO_DEG,
       pitchDeg: attitude.pitch * RAD_TO_DEG,
       bankDeg: attitude.roll * RAD_TO_DEG,

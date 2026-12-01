@@ -65,3 +65,10 @@ Input semantics are expressed in aircraft attitude terms, not mesh Euler signs:
 - Positive yaw: nose right.
 
 The renderer applies the fixed FRD-to-ENU model sign conversion in one presentation path. Camera mouse-look is independent and is not part of the flight-control convention.
+
+
+## Stage 3.2 runway contact and presentation
+
+The runway's support reaction is evaluated in local NED coordinates. NED Z is positive down; while the aircraft is supported and is not already moving upward, downward acceleration is cancelled by the contact constraint. A residual downward NED velocity is removed at the contact plane. The constrained NED acceleration/velocity is transformed back into body FRD before body-frame integration continues. This avoids incorrectly setting body-FRD Z velocity to zero when pitch or bank has rotated the body axes away from world vertical.
+
+The renderer consumes the normalized body-FRD-to-NED quaternion from the worker snapshot. One basis conversion maps it to the aircraft mesh's local axes and render ENU. Aircraft, camera follow and control-surface pose sample the same delayed snapshot buffer; Euler attitude fields remain telemetry rather than the renderer's orientation source.

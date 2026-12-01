@@ -101,7 +101,13 @@ export class SnapshotInterpolator {
       snapshot.timestamp <= previous.timestamp
     )) return false;
 
-    this.snapshots.push({ value: snapshot, orientation: quaternionFromAttitude(snapshot) });
+    const source = snapshot.orientation;
+    const sourceIsFinite = source && [source.x, source.y, source.z, source.w].every(Number.isFinite);
+    const sourceLength = sourceIsFinite ? Math.hypot(source.x, source.y, source.z, source.w) : 0;
+    const orientation = sourceLength > 1e-8
+      ? { x: source.x / sourceLength, y: source.y / sourceLength, z: source.z / sourceLength, w: source.w / sourceLength }
+      : quaternionFromAttitude(snapshot);
+    this.snapshots.push({ value: snapshot, orientation });
     while (this.snapshots.length > this.capacity) this.snapshots.shift();
     return true;
   }
@@ -152,6 +158,29 @@ export class SnapshotInterpolator {
         y: mix(av.position.y, bv.position.y, t),
         z: mix(av.position.z, bv.position.z, t)
       },
+      velocityRender: av.velocityRender && bv.velocityRender ? {
+        x: mix(av.velocityRender.x, bv.velocityRender.x, t),
+        y: mix(av.velocityRender.y, bv.velocityRender.y, t),
+        z: mix(av.velocityRender.z, bv.velocityRender.z, t)
+      } : av.velocityRender,
+      orientation: slerp(a.orientation, b.orientation, t),
+      controlSurfaces: av.controlSurfaces && bv.controlSurfaces ? {
+        elevatorRad: mix(av.controlSurfaces.elevatorRad, bv.controlSurfaces.elevatorRad, t),
+        leftAileronRad: mix(av.controlSurfaces.leftAileronRad, bv.controlSurfaces.leftAileronRad, t),
+        rightAileronRad: mix(av.controlSurfaces.rightAileronRad, bv.controlSurfaces.rightAileronRad, t),
+        rudderRad: mix(av.controlSurfaces.rudderRad, bv.controlSurfaces.rudderRad, t),
+        flapRad: mix(av.controlSurfaces.flapRad, bv.controlSurfaces.flapRad, t),
+        flapPosition: mix(av.controlSurfaces.flapPosition, bv.controlSurfaces.flapPosition, t),
+        flapTarget: bv.controlSurfaces.flapTarget
+      } : av.controlSurfaces,
+      angularVelocityBody: av.angularVelocityBody && bv.angularVelocityBody ? {
+        x: mix(av.angularVelocityBody.x, bv.angularVelocityBody.x, t),
+        y: mix(av.angularVelocityBody.y, bv.angularVelocityBody.y, t),
+        z: mix(av.angularVelocityBody.z, bv.angularVelocityBody.z, t)
+      } : av.angularVelocityBody,
+      liftN: mix(av.liftN ?? 0, bv.liftN ?? 0, t),
+      dragN: mix(av.dragN ?? 0, bv.dragN ?? 0, t),
+      thrustN: mix(av.thrustN ?? 0, bv.thrustN ?? 0, t),
       headingDeg: attitude.headingDeg,
       pitchDeg: attitude.pitchDeg,
       bankDeg: attitude.bankDeg,

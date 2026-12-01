@@ -89,7 +89,9 @@ The requested bounds at 1-arc-second spacing are approximately 4,680 × 3,420 pi
 - Installed DEM samples provide actual hills, valleys, slopes and terrain elevations.
 - NLCD classes supply water, developed areas, forest, shrub, grassland, pasture, crops and wetland colour classes.
 - OSM vectors provide georeferenced roads, waterways, railways, runway/taxiway/apron surfaces and simplified building massing where mapped.
-- Terrain tiles still flow through the existing quadtree, LOD selection, camera frustum, request scheduler, cache, cancellation and resource-disposal path.
+- Terrain tiles still flow through the existing quadtree, LOD selection, camera frustum, request scheduler, cache, cancellation and resource-disposal path. The aircraft's current geographic tile and a small ring of coarse neighbouring tiles are retained even if the camera points above the horizon; fine frustum-selected tiles replace overlapping coarse cells.
+- Predictive requests are anchored at the aircraft position and follow its ground-relative ENU velocity. Higher graphics profiles permit deeper LOD, subject to the existing geometry-memory budget. Geometry payloads are checked for finite vertices/colours, valid triangle indices, usable normals and finite bounds before being admitted to the cache.
+- Outside the installed DEM bounds, terrain height continues from the nearest installed edge height and adds the deterministic synthetic relief delta. This avoids restarting a separate height datum at the boundary, but the area beyond the pack remains **synthetic**, not surveyed or geographically sourced.
 - A missing manifest reports **Synthetic fallback · data not installed**. Outside DEM/land-cover coverage or where source cells are NoData, the simulator uses deterministic synthetic fallback.
 - OSM infrastructure is limited to the installed regional dataset.
 
@@ -98,3 +100,8 @@ Building footprints render as simplified box massing; road/waterway corridors ar
 ## Redistribution caution
 
 USGS 3DEP, NLCD and OpenStreetMap use different legal terms. Keep original metadata and the generated manifest, preserve attribution, and assess ODbL obligations for derived OSM databases before distributing them. The project repository deliberately does not commit source data by default.
+
+
+## Stage 3.2 coverage caveat
+
+The coarse aircraft-centred coverage ring prevents the renderer from relying exclusively on the camera frustum for nearby terrain residency, and predictive tile requests follow the simulated aircraft's ENU velocity rather than a fixed camera-direction offset. These changes improve continuity around the aircraft but do not make an absent data pack appear real. Until the 3DEP/NLCD/OSM sources are processed and installed, the displayed environment remains synthetic; the current environment has not been manually screenshot-validated at high altitude or at the dataset boundary.

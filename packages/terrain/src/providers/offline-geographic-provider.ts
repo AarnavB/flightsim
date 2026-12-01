@@ -2,6 +2,7 @@ import type { LocalTangentFrame } from "@flightsim/geography";
 import type { TileBounds } from "@flightsim/shared-types";
 import type { TerrainPayload, TerrainProvider, TerrainRequest } from "../types";
 import { TerrainWorkerClient } from "../procedural/worker-client";
+import { sampleProceduralElevation } from "../procedural/terrain-geometry";
 
 export interface OfflineSceneryManifest {
   schemaVersion: 1;
@@ -103,19 +104,37 @@ export class OfflineGeographicTerrainProvider implements TerrainProvider {
     const landCoverSamples = new Uint8Array(count);
     const bounds = request.bounds as TileBounds;
 
+    const syntheticOrigin = sampleProceduralElevation(this.frame.origin.latitude, this.frame.origin.longitude);
+    const fallbackHeight = (latitude: number, longitude: number): number => {
+      // Continue the installed DEM from its nearest valid regional boundary.
+      // This makes height continuous at the pack edge instead of restarting the
+      // unrelated global synthetic function at an arbitrary datum.
+      const edgeLatitude = Math.max(manifest.bounds.south, Math.min(manifest.bounds.north, latitude));
+      const edgeLongitude = Math.max(manifest.bounds.west, Math.min(manifest.bounds.east, longitude));
+      const edgeElevation = this.sampleGrid(this.elevation!, edgeLatitude, edgeLongitude, true);
+      const edgeRelative = edgeElevation !== null
+        ? edgeElevation - manifest.originElevationMeters
+        : sampleProceduralElevation(edgeLatitude, edgeLongitude) - syntheticOrigin;
+      return edgeRelative +
+        sampleProceduralElevation(latitude, longitude) -
+        sampleProceduralElevation(edgeLatitude, edgeLongitude);
+    };
+
     for (let row = 0; row < side; row += 1) {
       const latitude = bounds.south + (bounds.north - bounds.south) * row / (side - 1);
       for (let column = 0; column < side; column += 1) {
         const longitude = bounds.west + (bounds.east - bounds.west) * column / (side - 1);
         const index = row * side + column;
-        if (!this.isInside(latitude, longitude)) continue;
-        const elevation = this.sampleGrid(this.elevation, latitude, longitude, true);
-        const landCover = this.sampleGrid(this.landCover, latitude, longitude, false);
+        const inside = this.isInside(latitude, longitude);
+        const elevation = inside ? this.sampleGrid(this.elevation, latitude, longitude, true) : null;
+        const landCover = inside ? this.sampleGrid(this.landCover, latitude, longitude, false) : null;
         if (landCover !== null) landCoverSamples[index] = Math.max(0, Math.min(255, Math.round(landCover)));
         if (elevation !== null) {
           heightSamples[index] = elevation - manifest.originElevationMeters;
         } else if (landCover === 11) {
           heightSamples[index] = manifest.seaLevelRelativeMeters;
+        } else {
+          heightSamples[index] = fallbackHeight(latitude, longitude);
         }
       }
     }

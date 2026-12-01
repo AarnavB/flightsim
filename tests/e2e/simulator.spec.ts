@@ -121,3 +121,47 @@ test("keyboard pitch and roll inputs change aircraft attitude in the documented 
   const afterRoll = await readAttitude();
   expect(afterRoll!.bank).toBeGreaterThan(initial!.bank);
 });
+
+
+test("articulated control-surface meshes follow the timestamped simulation pose", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("SIMULATION START").selectOption("airborne");
+  await page.locator(".world-viewport canvas").evaluate((canvas: HTMLCanvasElement) => canvas.focus());
+  await page.waitForFunction(() => Boolean(
+    (window as Window & { __FLIGHTSIM_SURFACE_POSE__?: unknown }).__FLIGHTSIM_SURFACE_POSE__
+  ));
+
+  const readSurfaces = () => page.evaluate(() => ({
+    actual: (window as Window & { __FLIGHTSIM_SURFACE_POSE__?: {
+      elevatorRad: number; leftAileronRad: number; rightAileronRad: number;
+      rudderRad: number; flapRad: number;
+    } }).__FLIGHTSIM_SURFACE_POSE__,
+    state: (window as Window & { __FLIGHTSIM_FRAME__?: { controlSurfaces: {
+      elevatorRad: number; leftAileronRad: number; rightAileronRad: number;
+      rudderRad: number; flapRad: number;
+    } } }).__FLIGHTSIM_FRAME__?.controlSurfaces
+  }));
+
+  await page.keyboard.down("ArrowUp");
+  await expect.poll(async () => (await readSurfaces()).actual?.elevatorRad ?? 0).toBeLessThan(-0.05);
+  await page.keyboard.up("ArrowUp");
+  const elevator = await readSurfaces();
+  expect(elevator.actual?.elevatorRad).toBeCloseTo(elevator.state?.elevatorRad ?? 0, 4);
+
+  await page.keyboard.down("ArrowRight");
+  await expect.poll(async () => {
+    const surfaces = (await readSurfaces()).actual;
+    return (surfaces?.leftAileronRad ?? 0) > 0 && (surfaces?.rightAileronRad ?? 0) < 0;
+  }).toBe(true);
+  await page.keyboard.up("ArrowRight");
+
+  await page.keyboard.down("d");
+  await expect.poll(async () => (await readSurfaces()).actual?.rudderRad ?? 0).toBeGreaterThan(0.05);
+  await page.keyboard.up("d");
+
+  const flaps = page.getByLabel("FLAP POSITION · RATE LIMITED");
+  await flaps.selectOption("1");
+  await expect.poll(async () => (await readSurfaces()).actual?.flapRad ?? 0).toBeGreaterThan(0.1);
+  await flaps.selectOption("0");
+  await expect.poll(async () => (await readSurfaces()).actual?.flapRad ?? 1).toBeLessThan(0.02);
+});

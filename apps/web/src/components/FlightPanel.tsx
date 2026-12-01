@@ -3,6 +3,9 @@ import type { CameraMode } from "./ArcadeCameraRig";
 
 export function FlightPanel(props: {
   snapshot: FlightSnapshot | null;
+  onFlapsChange: (value: number) => void;
+  flapDetents: number[];
+  flapMaxDeflectionDeg: number;
   spawn: (preset: SpawnPreset) => void;
   togglePower: () => void;
   togglePause: () => void;
@@ -56,11 +59,25 @@ export function FlightPanel(props: {
       <div className="control-guide">
         <div><kbd>↑ ↓</kbd><span>Pitch input</span></div><div><kbd>← →</kbd><span>Roll input</span></div>
         <div><kbd>A / D</kbd><span>Yaw input</span></div><div><kbd>W / S</kbd><span>Throttle</span></div>
+        <div><kbd>[ / ]</kbd><span>Flaps retract / extend</span></div><div><kbd>LB / RB</kbd><span>Gamepad flaps</span></div>
         <div><kbd>SPACE</kbd><span>Ground brake</span></div><div><kbd>E</kbd><span>Master switch</span></div>
         <div><kbd>V / 1–4</kbd><span>Camera</span></div><div><kbd>ESC</kbd><span>Pause</span></div>
         <div><kbd>R</kbd><span>Reset</span></div><div><kbd>H</kbd><span>HUD</span></div>
         <div><kbd>G</kbd><span>Startup guide</span></div>
       </div>
+      <label className="flight-select-label" htmlFor="flap-control">FLAP POSITION · RATE LIMITED</label>
+      <select
+        id="flap-control"
+        className="flight-select"
+        value={String(props.snapshot?.controlSurfaces.flapTarget ?? 0)}
+        onChange={(event) => props.onFlapsChange(Number(event.target.value))}
+      >
+        {props.flapDetents.map((position) => (
+          <option key={position} value={String(position)}>
+            {position === 0 ? "UP · 0°" : Math.round(position * props.flapMaxDeflectionDeg) + "°"}
+          </option>
+        ))}
+      </select>
       <p className="panel-footnote">Approximate educational simulation. Inputs affect the physics worker; system switches affect the aircraft systems model.</p>
     </aside>
   );
