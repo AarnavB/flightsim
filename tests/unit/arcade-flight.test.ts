@@ -136,6 +136,37 @@ describe("Stage 3 flight simulation core", () => {
     expect(final.onGround).toBe(false);
   });
 
+  it("decelerates on the runway with wheel brakes without reversing", () => {
+    const simulation = new FlightSimulation(C172P_CONFIGURATION, "runway");
+    prepareEngine(simulation);
+    simulation.setControls({ throttle: 1, brake: 0 });
+    for (let i = 0; i < 900; i += 1) simulation.step(1 / 120);
+    const beforeBraking = simulation.getSnapshot();
+    expect(beforeBraking.onGround).toBe(true);
+    expect(beforeBraking.groundSpeedKts).toBeGreaterThan(20);
+
+    simulation.setControls({ throttle: 0, brake: 1 });
+    for (let i = 0; i < 120; i += 1) simulation.step(1 / 120);
+    const afterBraking = simulation.getSnapshot();
+    expect(afterBraking.onGround).toBe(true);
+    expect(afterBraking.brake).toBe(1);
+    expect(afterBraking.brakeForceN).toBeGreaterThan(0);
+    expect(afterBraking.groundSpeedKts).toBeLessThan(beforeBraking.groundSpeedKts - 5);
+    // The runway track is toward negative local Z; braking must not push it backwards.
+    expect(afterBraking.velocityRender.z).toBeLessThanOrEqual(0);
+  });
+
+  it("does not apply wheel brakes while airborne", () => {
+    const simulation = new FlightSimulation(C172P_CONFIGURATION, "airborne");
+    simulation.setControls({ throttle: 0.5, brake: 1 });
+    for (let i = 0; i < 60; i += 1) simulation.step(1 / 120);
+    const snapshot = simulation.getSnapshot();
+    expect(snapshot.onGround).toBe(false);
+    expect(snapshot.brake).toBe(1);
+    expect(snapshot.brakeForceN).toBe(0);
+    expect(snapshot.groundSpeedKts).toBeGreaterThan(50);
+  });
+
   it("keeps quaternion and pose telemetry finite through aggressive bounded control reversals", () => {
     const simulation = new FlightSimulation(C172P_CONFIGURATION, "airborne");
     for (let i = 0; i < 3_600; i += 1) {
