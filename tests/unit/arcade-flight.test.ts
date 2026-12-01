@@ -156,6 +156,27 @@ describe("Stage 3 flight simulation core", () => {
     }
   });
 
+  it("starts the airborne fixture near 115 knots with a level, trimmed attitude", () => {
+    const simulation = new FlightSimulation(C172P_CONFIGURATION, "airborne");
+    const snapshot = simulation.getSnapshot();
+    expect(snapshot.airspeedKts).toBeGreaterThan(108);
+    expect(snapshot.airspeedKts).toBeLessThan(118);
+    expect(snapshot.angleOfAttackDeg).toBeCloseTo(C172P_CONFIGURATION.trimAngleOfAttackRad * 180 / Math.PI, 1);
+    expect(Math.abs(snapshot.verticalSpeedFpm)).toBeLessThan(100);
+  });
+
+  it("does not develop an uncommanded nose-down or rolling motion from trimmed flight", () => {
+    const simulation = new FlightSimulation(C172P_CONFIGURATION, "airborne");
+    const initial = simulation.getSnapshot();
+    for (let i = 0; i < 600; i += 1) simulation.step(1 / 120);
+    const final = simulation.getSnapshot();
+    expect(final.pitchDeg).toBeGreaterThan(initial.pitchDeg - 2.5);
+    expect(final.pitchDeg).toBeLessThan(initial.pitchDeg + 2.5);
+    expect(Math.abs(final.bankDeg)).toBeLessThan(2);
+    expect(Math.abs(final.angularVelocityBody.x)).toBeLessThan(0.08);
+    expect(Math.abs(final.angularVelocityBody.y)).toBeLessThan(0.15);
+  });
+
   it("publishes atmosphere-derived density and responds to environmental changes", () => {
     const simulation = new FlightSimulation();
     const seaLevelDensity = simulation.getSnapshot().densityKgM3;
@@ -179,6 +200,7 @@ describe("Stage 3 flight simulation core", () => {
     expect(reset.systems.electrical.masterOn).toBe(false);
     expect(reset.systems.fuel.valveOpen).toBe(false);
     expect(reset.position).toEqual({ x: 0, y: 1.4, z: 420 });
+    expect(reset.altitudeFt).toBeCloseTo(0, 5);
   });
 });
 
