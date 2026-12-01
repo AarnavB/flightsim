@@ -162,6 +162,15 @@ describe("Stage 3 flight simulation core", () => {
     }
   });
 
+  it("supports the Northgate synthetic airport as a runway departure", () => {
+    const simulation = new FlightSimulation(C172P_CONFIGURATION, "northgate");
+    const snapshot = simulation.getSnapshot();
+    expect(snapshot.spawn).toBe("northgate");
+    expect(snapshot.position.z).toBe(-7_580);
+    expect(snapshot.onGround).toBe(true);
+    expect(snapshot.altitudeFt).toBeCloseTo(0, 5);
+  });
+
   it("starts the airborne fixture near 115 knots with a level, trimmed attitude", () => {
     const simulation = new FlightSimulation(C172P_CONFIGURATION, "airborne");
     const snapshot = simulation.getSnapshot();
