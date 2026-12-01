@@ -63,7 +63,7 @@ function CityBuildings() {
   );
 }
 
-function Airport({ airportIndex }: { airportIndex: number }) {
+function Airport({ airportIndex }: { airportIndex: 0 | 1 }) {
   const airport = TEST_AIRPORTS[airportIndex];
   const large = airportIndex === 1;
   const width = airport.runwayWidthM;
@@ -105,6 +105,10 @@ function Airport({ airportIndex }: { airportIndex: number }) {
         <boxGeometry args={[24, 0.16, 520]} />
         <meshStandardMaterial color="#424e55" roughness={0.9} />
       </mesh>
+      <mesh position={[terminalX / 2, 0.005, terminalZ - 100]}>
+        <boxGeometry args={[terminalX, 0.14, 22]} />
+        <meshStandardMaterial color="#424e55" roughness={0.9} />
+      </mesh>
       <mesh position={[terminalX, 0.08, terminalZ]}>
         <boxGeometry args={[large ? 190 : 150, 0.18, 175]} />
         <meshStandardMaterial color="#454f55" roughness={0.9} />
@@ -140,7 +144,7 @@ export function TestCityEnvironment() {
   const roadCoordinates = useMemo(() => {
     const roads: Array<{ x: number; z: number; width: number; length: number; rotation?: number }> = [];
     for (let x = -3_300; x <= 3_300; x += 990) roads.push({ x, z: -3_650, width: 22, length: 6_200 });
-    for (let z = -6_650; z <= -950; z += 900) roads.push({ x: 0, z, width: 6_600, length: 24, rotation: Math.PI / 2 });
+    for (let z = -6_650; z <= -950; z += 900) roads.push({ x: 0, z, width: 6_600, length: 24 });
     return roads;
   }, []);
 
@@ -177,14 +181,11 @@ export function TestCityEnvironment() {
         <boxGeometry args={[2.2, 0.035, 7_700]} />
         <meshBasicMaterial color="#66c8d9" transparent opacity={0.65} />
       </mesh>
-      <mesh position={[0, 0.04, 420 + 850]}>
-        <boxGeometry args={[widthForMarker(), 0.04, 2]} />
+      <mesh position={[0, 0.12, 420 + 850]}>
+        <boxGeometry args={[14, 0.04, 2]} />
         <meshBasicMaterial color="#d6e7eb" />
       </mesh>
     </group>
   );
 }
 
-function widthForMarker(): number {
-  return 14;
-}
