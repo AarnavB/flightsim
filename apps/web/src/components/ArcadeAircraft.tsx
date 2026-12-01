@@ -191,7 +191,7 @@ export function ArcadeAircraft({ snapshotRef, onCockpitAction }: {
         { action: "toggle-avionics", x: 0.50, color: "#93adcf" },
         { action: "start-request", x: 0.82, color: "#7dbea2" }
       ] as const).map(({ action, x, color }) => (
-        <group key={action} position={[x, 0.17, -0.865]}>
+        <group key={action} position={[x, 0.17, -0.925]}>
           <mesh
             rotation={[Math.PI / 2, 0, 0]}
             onClick={(event) => {
@@ -208,7 +208,7 @@ export function ArcadeAircraft({ snapshotRef, onCockpitAction }: {
           </mesh>
         </group>
       ))}
-      <group position={[0.98, 0.17, -0.865]}>
+      <group position={[0.98, 0.17, -0.925]}>
         <mesh
           rotation={[Math.PI / 2, 0, 0]}
           onClick={(event) => {
