@@ -46,6 +46,17 @@ test("defaults to the cockpit console and exposes synthetic airport navigation",
   await expect(guide).toHaveCount(0);
 });
 
+test("switches departure airports and automatically guides to the opposite field", async ({ page }) => {
+  await page.goto("/");
+  const departure = page.getByLabel("SIMULATION START");
+  const navigation = page.getByRole("complementary", { name: "Airport navigation" });
+  await expect(navigation.locator(".navigation-destination b")).toHaveText("Northgate International");
+  await departure.selectOption("northgate");
+  await expect(navigation.locator(".navigation-destination b")).toHaveText("South Bay Airfield");
+  await navigation.getByLabel("DESTINATION AIRPORT").selectOption("NGA");
+  await expect(navigation.locator(".navigation-destination b")).toHaveText("Northgate International");
+});
+
 test("drives engine readiness from cockpit console switches", async ({ page }) => {
   await page.goto("/");
   const cockpit = page.getByRole("complementary", { name: "Cockpit initialization controls" });
