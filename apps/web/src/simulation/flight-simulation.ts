@@ -201,8 +201,10 @@ export class FlightSimulation {
     const r = this.angularVelocity.z;
     const rollMoment = qbar * config.wingAreaM2 * config.wingSpanM *
       (0.075 * aileron - 0.08 * beta - 0.22 * p);
+    // Elevator authority must overcome the static angle-of-attack restoring moment
+    // at normal manoeuvring inputs; 0.065 made even full nose-up input pitch down.
     const pitchMoment = qbar * config.wingAreaM2 * config.meanChordM *
-      (0.065 * elevator - 0.92 * alpha - 0.48 * q);
+      (0.42 * elevator - 0.92 * alpha - 0.48 * q);
     const yawMoment = qbar * config.wingAreaM2 * config.wingSpanM *
       (0.032 * rudder - 0.14 * beta - 0.30 * r);
     const inertia = config.inertiaKgM2;
