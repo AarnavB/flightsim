@@ -129,16 +129,6 @@ describe("Stage 3 flight simulation core", () => {
       simulation.step(1 / 120);
     }
     const final = simulation.getSnapshot();
-    console.log("TAKEOFF_DIAGNOSTIC", {
-      rotated,
-      final: {
-        position: final.position, airspeedKts: final.airspeedKts, groundSpeedKts: final.groundSpeedKts,
-        pitchDeg: final.pitchDeg, angleOfAttackDeg: final.angleOfAttackDeg,
-        verticalSpeedFpm: final.verticalSpeedFpm, liftN: final.liftN, thrustN: final.thrustN,
-        dragN: final.dragN, controlSurfaces: final.controlSurfaces, angularVelocityBody: final.angularVelocityBody
-      }
-    });
-
     expect(final.thrustN).toBeGreaterThan(0);
     expect(final.liftN).toBeGreaterThan(0);
     expect(final.position.y).toBeGreaterThan(initial.position.y + 1);
@@ -188,15 +178,30 @@ describe("Stage 3 flight simulation core", () => {
     const initial = simulation.getSnapshot();
     for (let i = 0; i < 600; i += 1) simulation.step(1 / 120);
     const final = simulation.getSnapshot();
-    console.log("TRIM_DIAGNOSTIC", {
-      initial: { pitch: initial.pitchDeg, aoa: initial.angleOfAttackDeg, airspeed: initial.airspeedKts, verticalSpeed: initial.verticalSpeedFpm },
-      final: { pitch: final.pitchDeg, aoa: final.angleOfAttackDeg, airspeed: final.airspeedKts, verticalSpeed: final.verticalSpeedFpm, bank: final.bankDeg, angularVelocity: final.angularVelocityBody }
-    });
     expect(final.pitchDeg).toBeGreaterThan(initial.pitchDeg - 2.5);
     expect(final.pitchDeg).toBeLessThan(initial.pitchDeg + 2.5);
     expect(Math.abs(final.bankDeg)).toBeLessThan(2);
     expect(Math.abs(final.angularVelocityBody.x)).toBeLessThan(0.08);
     expect(Math.abs(final.angularVelocityBody.y)).toBeLessThan(0.15);
+  });
+
+  it("holds the commanded pitch after elevator release when trim is set to match", () => {
+    const simulation = new FlightSimulation(C172P_CONFIGURATION, "airborne");
+    prepareEngine(simulation);
+    simulation.setControls({ throttle: 0.85, pitch: 0.18 });
+    for (let i = 0; i < 120; i += 1) simulation.step(1 / 120);
+    const beforeRelease = simulation.getSnapshot();
+
+    // Transfer the same elevator bias to the trim system before centering the stick.
+    simulation.setControls({ throttle: 0.85, pitch: 0, pitchTrim: 0.45 });
+    const afterRelease = simulation.getSnapshot();
+    expect(afterRelease.controlSurfaces.elevatorRad).toBeCloseTo(beforeRelease.controlSurfaces.elevatorRad, 1);
+    for (let i = 0; i < 600; i += 1) simulation.step(1 / 120);
+    const final = simulation.getSnapshot();
+
+    expect(final.pitchDeg).toBeGreaterThan(afterRelease.pitchDeg - 2.5);
+    expect(final.pitchDeg).toBeLessThan(afterRelease.pitchDeg + 2.5);
+    expect(Math.abs(final.bankDeg)).toBeLessThan(2);
   });
 
   it("publishes atmosphere-derived density and responds to environmental changes", () => {
