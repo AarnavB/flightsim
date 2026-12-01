@@ -181,9 +181,12 @@ export class FlightSimulation {
     this.position = preset === "parking" ? { x: 42, y: 1.4, z: 420 } :
       preset === "airborne" ? { x: 0, y: 170, z: 0 } : { x: 0, y: 1.4, z: 420 };
     // Airborne test spawn is a trimmed, roughly 113-knot level-flight state.
-    // Body-FRD down velocity matches the pitched attitude so the initial flight
-    // path is level instead of beginning in an artificial descent.
-    this.bodyVelocity = preset === "airborne" ? { x: 58, y: 0, z: 3.2 } : { x: 0, y: 0, z: 0 };
+    // Match body-Z velocity to the selected trim angle so the initial flight
+    // path is approximately level. The higher reference AoA supplies enough
+    // lift at the slightly reduced speed reached during the cold-start sequence.
+    this.bodyVelocity = preset === "airborne" ? {
+      x: 58, y: 0, z: 58 * Math.tan(this.configuration.trimAngleOfAttackRad)
+    } : { x: 0, y: 0, z: 0 };
     this.orientation = orientationFromAttitude(0, preset === "airborne" ? this.configuration.trimAngleOfAttackRad : 0, 0);
     this.angularVelocity = { x: 0, y: 0, z: 0 };
     this.controls = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, flaps: 0 };
