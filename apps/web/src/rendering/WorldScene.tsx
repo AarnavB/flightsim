@@ -6,7 +6,7 @@ import { OfflineGeographicTerrainProvider, type SceneryFeatureCollection, type O
 import { WorldStreamer, type StreamerStats, type TileAsset } from "@flightsim/world-streaming";
 import { ArcadeCameraRig, type CameraMode } from "../components/ArcadeCameraRig";
 import { ArcadeAircraft } from "../components/ArcadeAircraft";
-import { RunwayEnvironment } from "../components/RunwayEnvironment";
+import { TestCityEnvironment } from "../components/TestCityEnvironment";
 import { GeographicFeatureLayer } from "./GeographicFeatureLayer";
 import type { ArcadeSnapshot } from "../simulation/arcade-flight";
 import type { SnapshotInterpolator } from "../simulation/snapshot-interpolator";
@@ -157,7 +157,7 @@ export function WorldScene(props: {
       <fog attach="fog" args={["#b7c8ca", props.profile.maxDistance * 0.55, props.profile.maxDistance * 1.3]} />
       {provider.getSceneryStatus() === "installed" ? (
         <GeographicFeatureLayer collection={features} frame={frame} terrain={provider} />
-      ) : <RunwayEnvironment />}
+      ) : <TestCityEnvironment />}
       <ArcadeAircraft snapshotRef={presentation} />
       {assets.map((asset) => (
         <mesh
