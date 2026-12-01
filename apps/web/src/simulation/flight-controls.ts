@@ -60,3 +60,19 @@ export function selectActiveFlightAxes(
   if (!focused) return { pitch: 0, roll: 0, yaw: 0 };
   return gamepad ?? keyboard;
 }
+
+
+/** Adjust elevator trim while a binding is held; returns a bounded normalized trim value. */
+export function stepPitchTrim(
+  current: number,
+  increase: boolean,
+  decrease: boolean,
+  dt: number,
+  ratePerSecond = 0.35
+): number {
+  const safeDelta = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
+  const direction = (increase ? 1 : 0) - (decrease ? 1 : 0);
+  const safeRate = Number.isFinite(ratePerSecond) ? Math.max(0, ratePerSecond) : 0;
+  const safeCurrent = Number.isFinite(current) ? current : 0;
+  return clamp(safeCurrent + direction * safeRate * safeDelta);
+}
