@@ -252,3 +252,5 @@ button{cursor:pointer}
   .startup-guide{bottom:178px;max-height:calc(100% - 190px)}
   .flight-panel{max-height:calc(100% - 190px)}
 }
+
+.cockpit-trim{margin-top:6px;padding-top:6px;border-top:1px solid #d8e5e522}
