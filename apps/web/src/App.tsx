@@ -308,6 +308,9 @@ export default function App() {
             throttle.current = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
             send({ type: "controls", controls: { throttle: throttle.current } });
           }}
+          onPitchTrimChange={(value) => {
+            send({ type: "controls", controls: { pitchTrim: Math.max(-1, Math.min(1, Number.isFinite(value) ? value : 0)) } });
+          }}
         />
         <FlightPanel
           snapshot={snapshot}
