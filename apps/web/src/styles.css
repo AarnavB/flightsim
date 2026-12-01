@@ -254,3 +254,14 @@ button{cursor:pointer}
 }
 
 .cockpit-trim{margin-top:6px;padding-top:6px;border-top:1px solid #d8e5e522}
+
+
+.cockpit-brake-row{display:flex;align-items:center;gap:10px;margin-top:9px}
+.cockpit-brake{
+  height:28px;min-width:145px;padding:0 12px;border:1px solid #775b4d;
+  background:linear-gradient(#302522,#201918);color:#dfb9a8;
+  font:8px ui-monospace,monospace;letter-spacing:.7px;touch-action:none;user-select:none
+}
+.cockpit-brake.active{background:linear-gradient(#7c312a,#4a211d);border-color:#d58c7d;color:#fff0e8;box-shadow:0 0 12px #c65b4544}
+.cockpit-brake-readout{color:#acb9bd;font:8px ui-monospace,monospace}
+.cockpit-brake:focus-visible{outline:2px solid #d58c7d;outline-offset:2px}
