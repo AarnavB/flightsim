@@ -221,8 +221,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onLaunch }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-gradient-to-br from-slate-950 via-slate-900 to-sky-950 overflow-y-auto p-4 md:p-8 flex items-center justify-center">
-      <div className="max-w-6xl w-full glass-panel rounded-2xl p-6 md:p-8">
+    <div className="sim-menu-viewport fixed inset-0 bg-gradient-to-br from-slate-950 via-slate-900 to-sky-950 overflow-y-auto flex items-center justify-center">
+      <div className="sim-menu-card max-w-6xl w-full glass-panel rounded-2xl">
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-700/70 pb-5 mb-6">
           <div>
@@ -266,7 +266,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onLaunch }) => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Left Column: Aircraft & Environment */}
           <div className="lg:col-span-5 flex flex-col gap-5">
             {/* Aircraft Selection */}

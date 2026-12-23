@@ -18,7 +18,7 @@ import { AIRPORTS, getAirport, headingToUnitVec } from '../data/airports';
 import { ChunkManager } from '../world/ChunkManager';
 import { AirportBuilder } from '../world/AirportBuilder';
 import { AircraftModelHandle, buildAircraftModel } from '../aircraft/AircraftBuilder';
-import { FlightPhysics } from './FlightPhysics';
+import { FlightPhysics, PhysicsStepOutput } from './FlightPhysics';
 import { AtcManager, SoundEngine } from '../audio/SoundAndAtc';
 
 const M_TO_NM = 0.000539957;
@@ -49,6 +49,13 @@ export class SimEngine {
   private rafId: number | null = null;
   private lastFrameTime = 0;
   private physicsAccumulator = 0;
+  private readonly physicsFixedDt = 1 / 120;
+  private readonly maxPhysicsSubsteps = 8;
+  private lastPhysicsOutput: PhysicsStepOutput | null = null;
+  private readonly previousPhysicsPosition = new THREE.Vector3();
+  private readonly currentPhysicsPosition = new THREE.Vector3();
+  private readonly previousPhysicsRotation = new THREE.Quaternion();
+  private readonly currentPhysicsRotation = new THREE.Quaternion();
   private paused = false;
   private disposed = false;
 
@@ -121,6 +128,7 @@ export class SimEngine {
     if (this.disposed) return;
 
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    this.world.timestep = this.physicsFixedDt;
 
     // Renderer
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -162,6 +170,14 @@ export class SimEngine {
       initialSpeedKts,
       this.config.weather
     );
+    const initialPosition = this.physics.body.translation();
+    const initialRotation = this.physics.body.rotation();
+    this.previousPhysicsPosition.set(initialPosition.x, initialPosition.y, initialPosition.z);
+    this.currentPhysicsPosition.copy(this.previousPhysicsPosition);
+    this.previousPhysicsRotation.set(initialRotation.x, initialRotation.y, initialRotation.z, initialRotation.w);
+    this.currentPhysicsRotation.copy(this.previousPhysicsRotation);
+    this.physicsAccumulator = this.physicsFixedDt;
+    this.lastPhysicsOutput = null;
 
     this.buildClouds(spawnPos);
     this.buildRouteVisuals();
@@ -427,7 +443,7 @@ export class SimEngine {
 
     const rawDt = (now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
-    const dt = Math.min(rawDt, 0.08);
+    const dt = Math.max(0, Math.min(rawDt, 0.08));
 
     // FPS meter
     this.frameCounter++;
@@ -442,23 +458,50 @@ export class SimEngine {
       this.flightTimeSec += dt;
       this.processContinuousInputs(dt);
 
-      // Fixed 60Hz Rapier physics step
-      const fixedDt = 1 / 60;
-      this.physicsAccumulator += dt;
-      let physOut = this.physics.step(fixedDt, this.inputs);
-      this.physicsAccumulator -= fixedDt;
-      while (this.physicsAccumulator >= fixedDt) {
+      // The accumulator is the only clock that advances Rapier. Physics runs at
+      // 120 Hz regardless of display refresh rate, with a bounded catch-up budget.
+      this.physicsAccumulator = Math.min(
+        this.physicsAccumulator + dt,
+        this.physicsFixedDt * this.maxPhysicsSubsteps
+      );
+      let substeps = 0;
+      while (
+        this.physicsAccumulator + 1e-9 >= this.physicsFixedDt &&
+        substeps < this.maxPhysicsSubsteps
+      ) {
+        this.previousPhysicsPosition.copy(this.currentPhysicsPosition);
+        this.previousPhysicsRotation.copy(this.currentPhysicsRotation);
+        this.lastPhysicsOutput = this.physics.step(this.physicsFixedDt, this.inputs);
         this.world.step();
-        physOut = this.physics.step(fixedDt, this.inputs);
-        this.physicsAccumulator -= fixedDt;
-      }
-      this.world.step();
 
-      // Sync aircraft mesh with Rapier body
-      const t = this.physics.body.translation();
-      const r = this.physics.body.rotation();
-      this.aircraftPos.set(t.x, t.y, t.z);
-      this.aircraftQuat.set(r.x, r.y, r.z, r.w);
+        const simPosition = this.physics.body.translation();
+        const simRotation = this.physics.body.rotation();
+        this.currentPhysicsPosition.set(simPosition.x, simPosition.y, simPosition.z);
+        this.currentPhysicsRotation.set(
+          simRotation.x,
+          simRotation.y,
+          simRotation.z,
+          simRotation.w
+        );
+
+        this.physicsAccumulator -= this.physicsFixedDt;
+        substeps++;
+      }
+
+      const physOut = this.lastPhysicsOutput;
+      if (!physOut) {
+        this.renderer.render(this.scene, this.camera);
+        return;
+      }
+
+      // Interpolate the latest two fixed states for smooth rendering between physics ticks.
+      const interpolationAlpha = Math.min(1, this.physicsAccumulator / this.physicsFixedDt);
+      this.aircraftPos
+        .copy(this.previousPhysicsPosition)
+        .lerp(this.currentPhysicsPosition, interpolationAlpha);
+      this.aircraftQuat
+        .copy(this.previousPhysicsRotation)
+        .slerp(this.currentPhysicsRotation, interpolationAlpha);
       this.aircraftFwd.set(0, 0, -1).applyQuaternion(this.aircraftQuat);
 
       this.aircraftModel.root.position.copy(this.aircraftPos);
@@ -505,7 +548,7 @@ export class SimEngine {
         loadedChunksCount: this.chunkManager.getLoadedCount(),
         fps: this.fps,
         flightTimeSec: this.flightTimeSec,
-        position: { x: t.x, y: t.y, z: t.z },
+        position: { x: this.aircraftPos.x, y: this.aircraftPos.y, z: this.aircraftPos.z },
         controls: { ...this.inputs },
       });
     }

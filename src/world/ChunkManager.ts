@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { GraphicsQuality } from '../types/sim';
 import { getBiomeColor, getTerrainHeight, noise2D } from './noise';
-import { AIRPORTS } from '../data/airports';
+import { AIRPORTS, headingToUnitVec } from '../data/airports';
 
 export const CHUNK_SIZE = 2000; // 2km x 2km per chunk
 
@@ -292,6 +292,64 @@ export class ChunkManager {
     return false;
   }
 
+  private isAirportPavement(x: number, z: number): boolean {
+    for (const airport of AIRPORTS) {
+      // Runways use their published heading and dimensions.
+      for (const runway of airport.runways) {
+        const direction = headingToUnitVec(runway.headingDeg);
+        const rightX = -direction.z;
+        const rightZ = direction.x;
+        const dx = x - runway.center.x;
+        const dz = z - runway.center.z;
+        const along = dx * direction.x + dz * direction.z;
+        const across = dx * rightX + dz * rightZ;
+        if (
+          Math.abs(along) <= runway.length / 2 + 3 &&
+          Math.abs(across) <= runway.width / 2 + 3
+        ) {
+          return true;
+        }
+      }
+
+      // Parking apron dimensions must match AirportBuilder's flat apron slab.
+      if (airport.parkingStands.length > 0) {
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (const stand of airport.parkingStands) {
+          minX = Math.min(minX, stand.position.x);
+          maxX = Math.max(maxX, stand.position.x);
+          minZ = Math.min(minZ, stand.position.z);
+          maxZ = Math.max(maxZ, stand.position.z);
+        }
+        const padWidth = Math.max(220, maxX - minX + 180);
+        const padDepth = Math.max(180, maxZ - minZ + 160);
+        const padCenterX = (minX + maxX) / 2;
+        const padCenterZ = (minZ + maxZ) / 2;
+        if (
+          Math.abs(x - padCenterX) <= padWidth / 2 + 2 &&
+          Math.abs(z - padCenterZ) <= padDepth / 2 + 2
+        ) {
+          return true;
+        }
+      }
+
+      // Taxiway centerline points are stored as independent segment pairs.
+      for (let i = 0; i + 1 < airport.taxiPathPoints.length; i += 2) {
+        const a = airport.taxiPathPoints[i];
+        const b = airport.taxiPathPoints[i + 1];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const length = Math.hypot(dx, dz);
+        if (length < 1) continue;
+        const ux = dx / length;
+        const uz = dz / length;
+        const along = (x - a.x) * ux + (z - a.z) * uz;
+        const across = Math.abs((x - a.x) * -uz + (z - a.z) * ux);
+        if (along >= -2 && along <= length + 2 && across <= 13) return true;
+      }
+    }
+    return false;
+  }
+
   private attachCollider(entry: ChunkEntry): void {
     if (entry.collider) return;
     const geo = entry.mesh.geometry;
@@ -300,8 +358,24 @@ export class ChunkManager {
     if (!idx) return;
 
     const vertices = new Float32Array(pos.array);
-    const indices = new Uint32Array(idx.array);
+    const filteredIndices: number[] = [];
+    for (let i = 0; i < idx.count; i += 3) {
+      const a = idx.getX(i);
+      const b = idx.getX(i + 1);
+      const c = idx.getX(i + 2);
+      const centerX =
+        entry.mesh.position.x + (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+      const centerZ =
+        entry.mesh.position.z + (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
 
+      // Paved airport surfaces have dedicated, smoother box colliders. Do not
+      // leave coincident terrain triangles underneath them.
+      if (this.isAirportPavement(centerX, centerZ)) continue;
+      filteredIndices.push(a, b, c);
+    }
+    if (filteredIndices.length < 3) return;
+
+    const indices = new Uint32Array(filteredIndices);
     const rbDesc = this.rapier.RigidBodyDesc.fixed().setTranslation(
       entry.mesh.position.x,
       entry.mesh.position.y,
