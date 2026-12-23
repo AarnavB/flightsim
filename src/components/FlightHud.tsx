@@ -177,11 +177,11 @@ export const FlightHud: React.FC<FlightHudProps> = ({
   const slipOffset = Math.max(-22, Math.min(22, t.slipDeg * 1.5));
 
   return (
-    <div className="fixed inset-0 pointer-events-none z-20 flex flex-col justify-between p-3">
+    <div className="sim-hud-root fixed inset-0 pointer-events-none z-20 flex flex-col justify-between">
       {/* TOP BAR: Phase Tracker (Left), Compass Strip (Center), Radar + ATC (Right) */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="sim-hud-topbar flex items-start justify-between gap-3">
         {/* Top-Left: Mission / Phase & Telemetry */}
-        <div className="glass-panel rounded-xl px-3.5 py-2.5 pointer-events-auto min-w-[260px] max-w-[320px]">
+        <div className="glass-panel hud-mission rounded-xl px-4 py-3 pointer-events-auto min-w-[260px] max-w-[320px]">
           <div className="flex items-center justify-between gap-2 mb-1.5">
             <span className="text-[11px] uppercase tracking-wider font-semibold text-sky-400">
               {mode === 'route' ? 'Flight Plan Execution' : mode === 'takeoff' ? 'Custom Takeoff' : 'Final Approach'}
@@ -213,7 +213,7 @@ export const FlightHud: React.FC<FlightHudProps> = ({
         </div>
 
         {/* Top-Center: Heading / Compass Tape */}
-        <div className="glass-panel rounded-xl px-4 py-2 flex flex-col items-center min-w-[290px]">
+        <div className="glass-panel hud-compass rounded-xl px-5 py-3 flex flex-col items-center min-w-[290px]">
           <div className="flex items-center gap-4 text-xs mb-1">
             <span className="mono text-emerald-400 font-bold text-sm">
               HDG {Math.round(t.headingDeg).toString().padStart(3, '0')}°
@@ -241,8 +241,8 @@ export const FlightHud: React.FC<FlightHudProps> = ({
         </div>
 
         {/* Top-Right: Mini Radar + Top Actions */}
-        <div className="flex items-start gap-2.5 pointer-events-auto">
-          <div className="glass-panel rounded-xl p-1.5 flex flex-col items-center">
+        <div className="hud-actions flex items-start gap-2.5 pointer-events-auto">
+          <div className="glass-panel hud-radar rounded-xl p-2 flex flex-col items-center">
             <canvas ref={radarCanvasRef} width={170} height={140} className="rounded-lg border border-slate-800" />
             <div className="flex items-center justify-between w-full px-1 pt-1 text-[10px] mono text-slate-400">
               <span>NAV RADAR</span>
@@ -269,9 +269,9 @@ export const FlightHud: React.FC<FlightHudProps> = ({
       </div>
 
       {/* CENTER HUD: Artificial Horizon + Speed & Altitude Tapes */}
-      <div className="flex items-center justify-center gap-5 my-auto">
+      <div className="sim-hud-center flex items-center justify-center gap-5 my-auto">
         {/* Left Tape: Airspeed & Groundspeed */}
-        <div className="glass-panel rounded-xl px-3 py-3 w-32 flex flex-col items-end">
+        <div className="glass-panel hud-tape rounded-xl px-3.5 py-3.5 w-32 flex flex-col items-end">
           <div className="text-[10px] uppercase tracking-wider text-slate-400">IAS</div>
           <div className="mono text-2xl font-bold text-emerald-400 leading-none">
             {Math.round(t.iasKts)}
@@ -295,7 +295,7 @@ export const FlightHud: React.FC<FlightHudProps> = ({
         </div>
 
         {/* Center: Artificial Horizon (Roll & Pitch) */}
-        <div className="relative flex flex-col items-center">
+        <div className="relative flex flex-col items-center hud-horizon">
           {/* Warnings */}
           <div className="h-7 mb-1 flex items-center gap-2">
             {t.stallWarning && (
@@ -365,7 +365,7 @@ export const FlightHud: React.FC<FlightHudProps> = ({
         </div>
 
         {/* Right Tape: Altitude, AGL & Vertical Speed */}
-        <div className="glass-panel rounded-xl px-3 py-3 w-36 flex flex-col items-start">
+        <div className="glass-panel hud-tape rounded-xl px-3.5 py-3.5 w-36 flex flex-col items-start">
           <div className="text-[10px] uppercase tracking-wider text-slate-400">ALT (MSL)</div>
           <div className="mono text-2xl font-bold text-emerald-400 leading-none">
             {Math.round(t.altitudeFt).toLocaleString()}
@@ -390,9 +390,9 @@ export const FlightHud: React.FC<FlightHudProps> = ({
       </div>
 
       {/* BOTTOM BAR: Engine/Controls Panel (Left) + ATC Transcript & Shortcuts (Right) */}
-      <div className="flex items-end justify-between gap-3">
+      <div className="sim-hud-bottom flex items-end justify-between gap-3">
         {/* Bottom-Left: Throttle, Engine, Gear, Flaps, Brakes */}
-        <div className="glass-panel rounded-xl p-3 pointer-events-auto flex items-center gap-4">
+        <div className="glass-panel hud-controls rounded-xl p-3.5 pointer-events-auto flex items-center gap-4">
           {/* Throttle Slider */}
           <div className="flex flex-col items-center gap-1">
             <span className="text-[10px] text-slate-400 mono">THR {t.throttlePct}%</span>
@@ -485,7 +485,7 @@ export const FlightHud: React.FC<FlightHudProps> = ({
         </div>
 
         {/* Bottom-Right: ATC Radio Banner & Keybinds */}
-        <div className="flex flex-col items-end gap-1.5 max-w-md">
+        <div className="hud-atc flex flex-col items-end gap-1.5 max-w-md">
           {latestAtc && (
             <div className="glass-panel rounded-xl px-3.5 py-2 text-xs pointer-events-auto border-l-4 border-l-sky-400">
               <div className="flex items-center justify-between gap-3 text-[10px] mono text-sky-300 mb-0.5">

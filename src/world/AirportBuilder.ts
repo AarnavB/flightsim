@@ -19,6 +19,7 @@ export class AirportBuilder {
   private papiClusters: PapiCluster[] = [];
   private parkingMarker: THREE.Mesh;
   private runwayLightMaterials: THREE.MeshBasicMaterial[] = [];
+  private surfaceBodies: RAPIER.RigidBody[] = [];
   private disposed = false;
 
   constructor(scene: THREE.Scene, world: RAPIER.World, rapier: typeof RAPIER) {
@@ -121,6 +122,16 @@ export class AirportBuilder {
       apron.receiveShadow = true;
       this.group.add(apron);
 
+      // A matching low-profile collision slab keeps stand/apron contact smooth.
+      this.createSurfaceCollider(
+        (minX + maxX) / 2,
+        elev - 0.03,
+        (minZ + maxZ) / 2,
+        padW / 2,
+        0.08,
+        padD / 2
+      );
+
       // Parking stand markings
       for (const st of ap.parkingStands) {
         this.buildParkingStand(st.position.x, elev, st.position.z, st.headingDeg);
@@ -178,17 +189,16 @@ export class AirportBuilder {
     this.group.add(mesh);
 
     // Exact Rapier flat box collider for smooth rolling
-    const rbDesc = this.rapier.RigidBodyDesc.fixed()
-      .setTranslation(rwy.center.x, rwy.center.y - 0.5, rwy.center.z)
-      .setRotation({
-        x: 0,
-        y: Math.sin(-headingRad / 2),
-        z: 0,
-        w: Math.cos(-headingRad / 2),
-      });
-    const rb = this.world.createRigidBody(rbDesc);
-    const colDesc = this.rapier.ColliderDesc.cuboid(rwy.width / 2, 0.5, rwy.length / 2).setFriction(0.5);
-    this.world.createCollider(colDesc, rb);
+    // Match the visible asphalt top (+0.09 m) so the gear has no hidden step.
+    this.createSurfaceCollider(
+      rwy.center.x,
+      rwy.center.y - 0.41,
+      rwy.center.z,
+      rwy.width / 2,
+      0.5,
+      rwy.length / 2,
+      -headingRad
+    );
 
     // Runway edge lights
     const dir = headingToUnitVec(rwy.headingDeg);
@@ -281,6 +291,17 @@ export class AirportBuilder {
     mesh.rotation.y = angle;
     mesh.receiveShadow = true;
     this.group.add(mesh);
+
+    // The rendered taxi strip and its collision slab share the same transform.
+    this.createSurfaceCollider(
+      (x1 + x2) / 2,
+      elev - 0.04,
+      (z1 + z2) / 2,
+      width / 2,
+      0.1,
+      len / 2,
+      angle
+    );
 
     // Yellow centerline
     const lineGeo = new THREE.PlaneGeometry(0.6, len);
@@ -376,6 +397,31 @@ export class AirportBuilder {
     }
   }
 
+  private createSurfaceCollider(
+    x: number,
+    y: number,
+    z: number,
+    halfWidth: number,
+    halfHeight: number,
+    halfDepth: number,
+    rotationY = 0
+  ): void {
+    const bodyDesc = this.rapier.RigidBodyDesc.fixed()
+      .setTranslation(x, y, z)
+      .setRotation({
+        x: 0,
+        y: Math.sin(rotationY / 2),
+        z: 0,
+        w: Math.cos(rotationY / 2),
+      });
+    const body = this.world.createRigidBody(bodyDesc);
+    const collider = this.rapier.ColliderDesc.cuboid(halfWidth, halfHeight, halfDepth)
+      .setFriction(0.9)
+      .setRestitution(0.0);
+    this.world.createCollider(collider, body);
+    this.surfaceBodies.push(body);
+  }
+
   private createRunwayTexture(
     endA: string,
     endB: string,
@@ -454,6 +500,10 @@ export class AirportBuilder {
 
   public dispose(): void {
     this.disposed = true;
+    for (const body of this.surfaceBodies) {
+      this.world.removeRigidBody(body);
+    }
+    this.surfaceBodies.length = 0;
     this.scene.remove(this.group);
   }
 }
