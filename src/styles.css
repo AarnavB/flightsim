@@ -116,13 +116,13 @@ select {
 }
 
 .sim-menu-viewport {
-  padding: clamp(1rem, 3vw, 3rem);
+  padding: clamp(0.85rem, 1.8vw, 1.5rem);
   align-items: flex-start;
 }
 
 .sim-menu-card {
   padding: clamp(1.25rem, 2.15vw, 2.5rem);
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(100dvh - 3rem);
   overflow-y: auto;
   scrollbar-gutter: stable;
   border-radius: 1.5rem;
