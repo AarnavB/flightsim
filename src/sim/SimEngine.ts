@@ -548,7 +548,7 @@ export class SimEngine {
         loadedChunksCount: this.chunkManager.getLoadedCount(),
         fps: this.fps,
         flightTimeSec: this.flightTimeSec,
-        position: { x: t.x, y: t.y, z: t.z },
+        position: { x: this.aircraftPos.x, y: this.aircraftPos.y, z: this.aircraftPos.z },
         controls: { ...this.inputs },
       });
     }
