@@ -36,6 +36,7 @@ export interface PhysicsStepOutput {
 
 export class FlightPhysics {
   public body: RAPIER.RigidBody;
+  private collider: RAPIER.Collider;
   private spec: AircraftSpec;
   private world: RAPIER.World;
   private rapier: typeof RAPIER;
@@ -93,22 +94,23 @@ export class FlightPhysics {
     const rbDesc = rapier.RigidBodyDesc.dynamic()
       .setTranslation(spawnPos.x, spawnPos.y, spawnPos.z)
       .setRotation({ x: spawnQ.x, y: spawnQ.y, z: spawnQ.z, w: spawnQ.w })
-      .setLinearDamping(0.02)
+      .setLinearDamping(0.01)
       .setAngularDamping(0.35)
       .setCanSleep(false);
 
     this.body = world.createRigidBody(rbDesc);
 
-    // Main fuselage + gear compound collider
+    // Main fuselage + gear compound collider with realistic tire rolling friction (0.012)
     const halfW = spec.wingspanM * 0.22;
     const halfL = spec.lengthM * 0.35;
     const halfH = spec.gearHeight * 0.5;
     const colDesc = rapier.ColliderDesc.cuboid(halfW, halfH, halfL)
       .setMass(spec.massKg)
-      .setFriction(0.15)
-      .setRestitution(0.05)
+      .setFriction(0.012)
+      .setFrictionCombineRule(rapier.CoefficientCombineRule.Min)
+      .setRestitution(0.02)
       .setTranslation(0, -halfH * 0.8, 0);
-    world.createCollider(colDesc, this.body);
+    this.collider = world.createCollider(colDesc, this.body);
 
     // Set initial velocity if airborne
     if (initialSpeedKts > 5) {
@@ -240,6 +242,8 @@ export class FlightPhysics {
 
     // 5. Ground Handling Forces (Brakes & Lateral Tire Grip)
     if (onGround) {
+      this.collider.setFriction(inputs.parkingBrake || inputs.brakes ? 0.65 : 0.012);
+
       // Strong lateral tire friction to prevent ice-skating
       const sideGrip = -vRight * this.spec.massKg * 4.5;
       this.totalForce.addScaledVector(this.localRight, sideGrip);
@@ -250,9 +254,11 @@ export class FlightPhysics {
         const brakeForce = -Math.sign(vForward) * Math.min(Math.abs(vForward) * 3.0, brakeDecel) * this.spec.massKg;
         this.totalForce.addScaledVector(this.localForward, brakeForce);
       } else if (this.currentThrustRatio < 0.05 && Math.abs(vForward) < 25) {
-        // Rolling resistance
-        this.totalForce.addScaledVector(this.localForward, -vForward * this.spec.massKg * 0.08);
+        // Gentle rolling resistance
+        this.totalForce.addScaledVector(this.localForward, -vForward * this.spec.massKg * 0.03);
       }
+    } else {
+      this.collider.setFriction(0.012);
     }
 
     // Apply total force to Rapier RigidBody

@@ -37,6 +37,7 @@ export function App() {
     const engine = new SimEngine(containerRef.current, launchConfig, {
       onTelemetry: (t) => setTelemetry(t),
       onAtcMessage: (m) => setAtcMessages((prev) => [...prev.slice(-12), m]),
+      onCameraChange: (c) => setCameraMode(c),
     });
     engineRef.current = engine;
     engine.init();

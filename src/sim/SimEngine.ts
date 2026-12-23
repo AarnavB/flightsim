@@ -91,6 +91,7 @@ export class SimEngine {
   private onTelemetry: (t: TelemetryState) => void;
   private onAtcMessage: (m: AtcMessage) => void;
   private onPhaseChange?: (p: FlightPhase) => void;
+  private onCameraChange?: (c: CameraMode) => void;
 
   private camSmoothPos = new THREE.Vector3();
   private camSmoothTarget = new THREE.Vector3();
@@ -105,6 +106,7 @@ export class SimEngine {
       onTelemetry: (t: TelemetryState) => void;
       onAtcMessage: (m: AtcMessage) => void;
       onPhaseChange?: (p: FlightPhase) => void;
+      onCameraChange?: (c: CameraMode) => void;
     }
   ) {
     this.container = container;
@@ -113,6 +115,7 @@ export class SimEngine {
     this.onTelemetry = callbacks.onTelemetry;
     this.onAtcMessage = callbacks.onAtcMessage;
     this.onPhaseChange = callbacks.onPhaseChange;
+    this.onCameraChange = callbacks.onCameraChange;
     this.atc = new AtcManager(this.sound, this.onAtcMessage);
   }
 
@@ -442,17 +445,15 @@ export class SimEngine {
       this.flightTimeSec += dt;
       this.processContinuousInputs(dt);
 
-      // Fixed 60Hz Rapier physics step
+      // Fixed 60Hz Rapier physics step (compute forces BEFORE world.step())
       const fixedDt = 1 / 60;
       this.physicsAccumulator += dt;
       let physOut = this.physics.step(fixedDt, this.inputs);
-      this.physicsAccumulator -= fixedDt;
       while (this.physicsAccumulator >= fixedDt) {
-        this.world.step();
         physOut = this.physics.step(fixedDt, this.inputs);
+        this.world.step();
         this.physicsAccumulator -= fixedDt;
       }
-      this.world.step();
 
       // Sync aircraft mesh with Rapier body
       const t = this.physics.body.translation();
@@ -463,17 +464,6 @@ export class SimEngine {
 
       this.aircraftModel.root.position.copy(this.aircraftPos);
       this.aircraftModel.root.quaternion.copy(this.aircraftQuat);
-      this.aircraftModel.updateVisuals({
-        dt,
-        rpmPct: physOut.rpmPct,
-        pitch: this.inputs.pitch,
-        roll: this.inputs.roll,
-        yaw: this.inputs.yaw,
-        flapsDeg: this.inputs.flapsIndex * 10,
-        gearDown: this.inputs.gearDown,
-        throttle: this.inputs.throttle,
-        cockpitView: this.cameraMode === 'cockpit',
-      });
 
       // Intelligent chunk loading
       this.chunkManager.update(this.aircraftPos, this.aircraftFwd, now * 0.001);
@@ -491,8 +481,7 @@ export class SimEngine {
       // Camera
       this.updateCamera(dt);
 
-      // Emit telemetry to HUD
-      this.onTelemetry({
+      const telemetryState: TelemetryState = {
         ...physOut,
         throttlePct: Math.round(this.inputs.throttle * 100),
         phase: this.phase,
@@ -507,7 +496,24 @@ export class SimEngine {
         flightTimeSec: this.flightTimeSec,
         position: { x: t.x, y: t.y, z: t.z },
         controls: { ...this.inputs },
+      };
+
+      this.aircraftModel.updateVisuals({
+        dt,
+        rpmPct: physOut.rpmPct,
+        pitch: this.inputs.pitch,
+        roll: this.inputs.roll,
+        yaw: this.inputs.yaw,
+        flapsDeg: this.inputs.flapsIndex * 10,
+        gearDown: this.inputs.gearDown,
+        throttle: this.inputs.throttle,
+        cockpitView: this.cameraMode === 'cockpit',
+        telemetry: telemetryState,
+        waypoints: this.waypoints,
       });
+
+      // Emit telemetry to HUD
+      this.onTelemetry(telemetryState);
     }
 
     this.renderer.render(this.scene, this.camera);
@@ -660,12 +666,12 @@ export class SimEngine {
   private updateCamera(dt: number): void {
     if (this.cameraMode === 'cockpit') {
       const co = this.spec.cockpitOffset;
-      const eyeLocal = new THREE.Vector3(co.x, co.y, co.z);
+      const eyeLocal = new THREE.Vector3(co.x + 0.05, co.y + 0.02, co.z);
       const eyeWorld = eyeLocal.applyQuaternion(this.aircraftQuat).add(this.aircraftPos);
 
       const lookLocal = new THREE.Vector3(
         Math.sin(this.cockpitLookYaw) * 15,
-        Math.sin(this.cockpitLookPitch) * 10 - 0.8,
+        Math.sin(this.cockpitLookPitch) * 10 - 2.1,
         -Math.cos(this.cockpitLookYaw) * 15
       );
       const lookWorld = lookLocal.applyQuaternion(this.aircraftQuat).add(eyeWorld);
@@ -691,7 +697,6 @@ export class SimEngine {
       this.camera.lookAt(this.aircraftPos);
     } else if (this.cameraMode === 'tower') {
       this.camera.up.set(0, 1, 0);
-      // Nearest airport tower
       let nearest = AIRPORTS[0];
       let bestD = Infinity;
       for (const ap of AIRPORTS) {
@@ -730,11 +735,11 @@ export class SimEngine {
     }
     this.inputs.yaw += (targetYaw - this.inputs.yaw) * Math.min(1, dt * rate * 2.5);
 
-    if (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.keys.has('PageUp')) {
-      this.inputs.throttle = Math.min(1, this.inputs.throttle + dt * 0.45);
+    if (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.keys.has('PageUp') || this.keys.has('Equal')) {
+      this.inputs.throttle = Math.min(1, this.inputs.throttle + dt * 0.65);
     }
-    if (this.keys.has('ControlLeft') || this.keys.has('ControlRight') || this.keys.has('PageDown')) {
-      this.inputs.throttle = Math.max(0, this.inputs.throttle - dt * 0.45);
+    if (this.keys.has('ControlLeft') || this.keys.has('ControlRight') || this.keys.has('PageDown') || this.keys.has('Minus')) {
+      this.inputs.throttle = Math.max(0, this.inputs.throttle - dt * 0.65);
     }
 
     this.inputs.brakes = this.keys.has('Space');
@@ -769,10 +774,12 @@ export class SimEngine {
     const order: CameraMode[] = ['cockpit', 'chase', 'orbit', 'tower'];
     const next = order[(order.indexOf(this.cameraMode) + 1) % order.length];
     this.cameraMode = next;
+    this.onCameraChange?.(next);
     return next;
   }
   public setCameraMode(mode: CameraMode): void {
     this.cameraMode = mode;
+    this.onCameraChange?.(mode);
   }
   public setPaused(p: boolean): void {
     this.paused = p;
@@ -803,6 +810,11 @@ export class SimEngine {
     if (e.code === 'KeyK') this.toggleSpoilers();
     if (e.code === 'KeyC') this.cycleCamera();
     if (e.code === 'KeyV') this.mouseYokeEnabled = !this.mouseYokeEnabled;
+    if (e.code === 'Backquote') this.setThrottle(0);
+    if (e.code === 'Digit0') this.setThrottle(1);
+    if (e.code >= 'Digit1' && e.code <= 'Digit9') {
+      this.setThrottle(Number(e.code.replace('Digit', '')) / 10);
+    }
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
