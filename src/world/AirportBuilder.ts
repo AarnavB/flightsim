@@ -416,7 +416,7 @@ export class AirportBuilder {
       });
     const body = this.world.createRigidBody(bodyDesc);
     const collider = this.rapier.ColliderDesc.cuboid(halfWidth, halfHeight, halfDepth)
-      .setFriction(0.9)
+      .setFriction(0.08)
       .setRestitution(0.0);
     this.world.createCollider(collider, body);
     this.surfaceBodies.push(body);

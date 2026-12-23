@@ -382,7 +382,7 @@ export class ChunkManager {
       entry.mesh.position.z
     );
     const rb = this.world.createRigidBody(rbDesc);
-    const colDesc = this.rapier.ColliderDesc.trimesh(vertices, indices).setFriction(0.6);
+    const colDesc = this.rapier.ColliderDesc.trimesh(vertices, indices).setFriction(0.12);
     const collider = this.world.createCollider(colDesc, rb);
 
     entry.rigidBody = rb;

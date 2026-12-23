@@ -124,7 +124,7 @@ export class FlightPhysics {
     const hullHalfLength = Math.max(0.7, spec.lengthM * 0.34);
     const hull = rapier.ColliderDesc.cuboid(hullHalfWidth, this.hullHalfHeight, hullHalfLength)
       .setMass(spec.massKg)
-      .setFriction(0.55)
+      .setFriction(0.22)
       .setRestitution(0.0);
     world.createCollider(hull, this.body);
 
@@ -146,8 +146,10 @@ export class FlightPhysics {
       const wheel = rapier.ColliderDesc.ball(wheelRadius)
         .setTranslation(x, y, z)
         .setDensity(0.015)
-        .setFriction(1.05)
-        .setRestitution(0.015);
+        // These are non-rotating contact proxies attached to the airframe, not wheel bodies.
+        // Keep contact friction deliberately low; rolling drag and brakes are modeled below.
+        .setFriction(0.025)
+        .setRestitution(0.0);
       this.gearColliders.push(world.createCollider(wheel, this.body));
     }
 
@@ -287,7 +289,7 @@ export class FlightPhysics {
         ? clamp(inputs.throttle, 0, 1)
         : 0;
     this.currentThrustRatio +=
-      (targetThrust - this.currentThrustRatio) * Math.min(1, stepDt * 2.0);
+      (targetThrust - this.currentThrustRatio) * Math.min(1, stepDt * 3.5);
     if (inputs.engineOn && this.fuelKg > 0) {
       this.fuelKg = Math.max(
         0,
@@ -329,9 +331,9 @@ export class FlightPhysics {
     // The tyre force balances crosswind loads while static, but is capped by available
     // normal-load grip so a sufficiently strong crosswind can still move the aircraft.
     if (onGround && inputs.gearDown) {
-      const maxLateralGripN = this.spec.massKg * GRAVITY * 0.72;
+      const maxLateralGripN = this.spec.massKg * GRAVITY * 0.55;
       const lateralTyreDemandN =
-        -sideForceN - groundSideSpeed * this.spec.massKg * 4.2;
+        -sideForceN - groundSideSpeed * this.spec.massKg * 1.6;
       const lateralTyreForceN = clamp(
         lateralTyreDemandN,
         -maxLateralGripN,

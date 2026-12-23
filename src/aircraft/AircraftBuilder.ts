@@ -1,6 +1,34 @@
 import * as THREE from 'three';
 import { AircraftSpec } from '../types/sim';
 
+export interface AircraftInstrumentData {
+  iasKts: number;
+  tasKts: number;
+  groundSpeedKts: number;
+  altitudeFt: number;
+  aglFt: number;
+  verticalSpeedFpm: number;
+  headingDeg: number;
+  pitchDeg: number;
+  rollDeg: number;
+  yawRateDegSec: number;
+  slipDeg: number;
+  aoaDeg: number;
+  rpmPct: number;
+  fuelPct: number;
+  gForce: number;
+  throttlePct: number;
+  batteryOn: boolean;
+  engineOn: boolean;
+  gearDown: boolean;
+  parkingBrake: boolean;
+  spoilers: boolean;
+  flapsIndex: number;
+  onGround: boolean;
+  stallWarning: boolean;
+  overspeedWarning: boolean;
+}
+
 export interface AircraftModelHandle {
   root: THREE.Group;
   exteriorGroup: THREE.Group;
@@ -17,6 +45,7 @@ export interface AircraftModelHandle {
   yoke: THREE.Object3D;
   throttleLever: THREE.Object3D;
   strobeLight: THREE.Mesh;
+  dispose: () => void;
   landingLight: THREE.SpotLight;
   updateVisuals: (params: {
     dt: number;
@@ -28,7 +57,252 @@ export interface AircraftModelHandle {
     gearDown: boolean;
     throttle: number;
     cockpitView: boolean;
+    instruments: AircraftInstrumentData;
   }) => void;
+}
+
+
+type CockpitDisplay = {
+  context: CanvasRenderingContext2D;
+  texture: THREE.CanvasTexture;
+};
+
+function createCockpitDisplay(
+  cockpitGroup: THREE.Group,
+  x: number,
+  bezelMat: THREE.Material
+): CockpitDisplay {
+  const bezel = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.455, 0.292),
+    bezelMat
+  );
+  bezel.position.set(x, 0.07, 0.014);
+  bezel.rotation.x = -0.18;
+  cockpitGroup.add(bezel);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 512;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Unable to create cockpit instrument canvas');
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  const face = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.438, 0.275),
+    new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
+  );
+  face.position.set(x, 0.07, 0.018);
+  face.rotation.x = -0.18;
+  cockpitGroup.add(face);
+  return { context, texture };
+}
+
+function drawPanelHeader(ctx: CanvasRenderingContext2D, title: string): void {
+  ctx.fillStyle = '#07111d';
+  ctx.fillRect(0, 0, 768, 512);
+  ctx.fillStyle = '#0e2235';
+  ctx.fillRect(0, 0, 768, 42);
+  ctx.fillStyle = '#93c5fd';
+  ctx.font = '600 19px "JetBrains Mono", monospace';
+  ctx.fillText(title, 22, 27);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(0, 40, 768, 2);
+}
+
+function drawText(
+  ctx: CanvasRenderingContext2D,
+  value: string,
+  x: number,
+  y: number,
+  size = 22,
+  color = '#e2e8f0',
+  align: CanvasTextAlign = 'left'
+): void {
+  ctx.fillStyle = color;
+  ctx.font = '600 ' + size + 'px "JetBrains Mono", monospace';
+  ctx.textAlign = align;
+  ctx.fillText(value, x, y);
+  ctx.textAlign = 'left';
+}
+
+function drawDial(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  label: string,
+  value: number,
+  min: number,
+  max: number,
+  unit: string,
+  decimals = 0,
+  fullCircle = false
+): void {
+  const start = fullCircle ? -Math.PI / 2 : Math.PI * 0.75;
+  const sweep = fullCircle ? Math.PI * 2 : Math.PI * 1.5;
+  const ratio = Math.max(0, Math.min(1, (value - min) / Math.max(0.001, max - min)));
+  ctx.save();
+  ctx.fillStyle = '#0b1521';
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = '#334155';
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius - 8, start, start + sweep);
+  ctx.stroke();
+
+  for (let i = 0; i <= 10; i++) {
+    const angle = start + (i / 10) * sweep;
+    const inner = radius - (i % 2 === 0 ? 19 : 14);
+    const outer = radius - 7;
+    ctx.strokeStyle = i % 5 === 0 ? '#e2e8f0' : '#64748b';
+    ctx.lineWidth = i % 5 === 0 ? 2.5 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner);
+    ctx.lineTo(cx + Math.cos(angle) * outer, cy + Math.sin(angle) * outer);
+    ctx.stroke();
+  }
+
+  const needle = start + ratio * sweep;
+  ctx.strokeStyle = '#fb7185';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(needle) * (radius - 23), cy + Math.sin(needle) * (radius - 23));
+  ctx.stroke();
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#7dd3fc';
+  ctx.font = '600 18px "JetBrains Mono", monospace';
+  ctx.fillText(label, cx, cy - radius + 29);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '700 22px "JetBrains Mono", monospace';
+  ctx.fillText(value.toFixed(decimals), cx, cy + 14);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '13px "JetBrains Mono", monospace';
+  ctx.fillText(unit, cx, cy + 34);
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+function drawAttitudeDial(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  pitchDeg: number,
+  rollDeg: number
+): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius - 4, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = '#0ea5e9';
+  ctx.fillRect(cx - radius, cy - radius, radius * 2, radius);
+  ctx.fillStyle = '#92400e';
+  ctx.fillRect(cx - radius, cy, radius * 2, radius);
+  ctx.translate(cx, cy + Math.max(-34, Math.min(34, pitchDeg * 2.4)));
+  ctx.rotate((-rollDeg * Math.PI) / 180);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(-radius * 2, -radius * 2, radius * 4, radius * 2);
+  ctx.fillStyle = '#a16207';
+  ctx.fillRect(-radius * 2, 0, radius * 4, radius * 2);
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-radius * 1.3, 0);
+  ctx.lineTo(radius * 1.3, 0);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius - 4, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(cx - 30, cy);
+  ctx.lineTo(cx - 9, cy);
+  ctx.moveTo(cx + 9, cy);
+  ctx.lineTo(cx + 30, cy);
+  ctx.stroke();
+}
+
+function drawSixPack(ctx: CanvasRenderingContext2D, d: AircraftInstrumentData): void {
+  drawPanelHeader(ctx, 'CESSNA 172 · PRIMARY FLIGHT INSTRUMENTS');
+  drawDial(ctx, 132, 155, 91, 'IAS', d.iasKts, 0, 200, 'KTS');
+  drawAttitudeDial(ctx, 384, 155, 82, d.pitchDeg, d.rollDeg);
+  drawText(ctx, 'ATT', 384, 266, 17, '#7dd3fc', 'center');
+  drawDial(ctx, 636, 155, 91, 'ALT', Math.max(0, d.altitudeFt % 10000), 0, 10000, 'FT');
+  drawDial(ctx, 132, 400, 91, 'VSI', d.verticalSpeedFpm, -3000, 3000, 'FT/MIN');
+  drawDial(ctx, 384, 400, 91, 'HDG', d.headingDeg, 0, 360, 'DEG', 0, true);
+  drawDial(ctx, 636, 400, 91, 'POWER', d.rpmPct, 0, 100, '%');
+}
+
+function drawJetPrimary(ctx: CanvasRenderingContext2D, d: AircraftInstrumentData): void {
+  drawPanelHeader(ctx, 'PRIMARY FLIGHT DISPLAY');
+  ctx.fillStyle = '#020a12';
+  ctx.fillRect(20, 64, 728, 400);
+  drawAttitudeDial(ctx, 388, 260, 136, d.pitchDeg, d.rollDeg);
+
+  ctx.fillStyle = '#0f2534';
+  ctx.fillRect(38, 106, 112, 280);
+  ctx.fillRect(618, 106, 112, 280);
+  drawText(ctx, 'IAS', 94, 91, 17, '#7dd3fc', 'center');
+  drawText(ctx, Math.round(d.iasKts).toString(), 94, 248, 37, '#f8fafc', 'center');
+  drawText(ctx, 'KTS', 94, 275, 16, '#94a3b8', 'center');
+  drawText(ctx, 'ALT', 674, 91, 17, '#7dd3fc', 'center');
+  drawText(ctx, Math.round(d.altitudeFt).toLocaleString(), 674, 248, 32, '#f8fafc', 'center');
+  drawText(ctx, 'FT', 674, 275, 16, '#94a3b8', 'center');
+  drawText(ctx, 'V/S ' + Math.round(d.verticalSpeedFpm).toString() + ' FPM', 384, 431, 20, '#7dd3fc', 'center');
+  drawText(ctx, 'HDG ' + Math.round(d.headingDeg).toString().padStart(3, '0') + '°', 384, 458, 18, '#fbbf24', 'center');
+}
+
+function drawSystems(ctx: CanvasRenderingContext2D, d: AircraftInstrumentData): void {
+  drawPanelHeader(ctx, 'ENGINE / AIRCRAFT SYSTEMS');
+  const cells = [
+    ['ENGINE', d.engineOn ? 'RUNNING' : 'OFF', d.engineOn ? '#4ade80' : '#f87171'],
+    ['BATTERY', d.batteryOn ? 'ON' : 'OFF', d.batteryOn ? '#4ade80' : '#f87171'],
+    ['POWER', Math.round(d.rpmPct) + '%', '#7dd3fc'],
+    ['FUEL', Math.round(d.fuelPct) + '%', '#7dd3fc'],
+    ['THROTTLE', Math.round(d.throttlePct) + '%', '#7dd3fc'],
+    ['GROUND SPEED', Math.round(d.groundSpeedKts) + ' KTS', '#7dd3fc'],
+    ['GEAR', d.gearDown ? 'DOWN' : 'UP', d.gearDown ? '#4ade80' : '#fbbf24'],
+    ['FLAPS', (d.flapsIndex * 10) + '°', '#7dd3fc'],
+    ['PARK BRAKE', d.parkingBrake ? 'SET' : 'RELEASED', d.parkingBrake ? '#fbbf24' : '#4ade80'],
+    ['SLIP', d.slipDeg.toFixed(1) + '°', '#e2e8f0'],
+    ['ANGLE OF ATTACK', d.aoaDeg.toFixed(1) + '°', '#e2e8f0'],
+    ['LOAD FACTOR', d.gForce.toFixed(2) + ' G', '#e2e8f0'],
+  ];
+  const colW = 344;
+  cells.forEach(([label, value, color], i) => {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const x = 30 + col * 354;
+    const y = 94 + row * 62;
+    ctx.fillStyle = '#0b1a29';
+    ctx.fillRect(x, y, colW, 48);
+    drawText(ctx, label, x + 14, y + 19, 14, '#94a3b8');
+    drawText(ctx, value, x + colW - 14, y + 32, 18, color, 'right');
+  });
+
+  const warning = d.stallWarning ? 'STALL WARNING' : d.overspeedWarning ? 'OVERSPEED' : d.onGround ? 'GROUND' : 'AIRBORNE';
+  const warningColor = d.stallWarning || d.overspeedWarning ? '#fb7185' : '#4ade80';
+  ctx.fillStyle = '#07111d';
+  ctx.fillRect(30, 472, 708, 27);
+  drawText(ctx, warning, 384, 492, 16, warningColor, 'center');
 }
 
 export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
@@ -368,6 +642,11 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
 
   const dashMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.75, metalness: 0.2 });
   const bezelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.5 });
+  const instrumentDisplays = [
+    createCockpitDisplay(cockpitGroup, -0.08, bezelMat),
+    createCockpitDisplay(cockpitGroup, 0.38, bezelMat),
+  ];
+  const instrumentTextures = instrumentDisplays.map((display) => display.texture);
 
   // Glareshield & Main Instrument Panel
   const panel = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.42, 0.32), dashMat);
@@ -416,19 +695,6 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
   throttleLever.add(stem, knob);
   cockpitGroup.add(throttleLever);
 
-  // Glowing cockpit MFD / PFD screens on the 3D panel
-  const screenMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-  const screenBorder = new THREE.MeshBasicMaterial({ color: 0x0284c7 });
-  for (const sx of [-0.08, 0.38]) {
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.22), screenMat);
-    scr.position.set(sx, 0.07, 0.015);
-    scr.rotation.x = -0.18;
-    const brd = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.24), screenBorder);
-    brd.position.set(sx, 0.07, 0.012);
-    brd.rotation.x = -0.18;
-    cockpitGroup.add(brd, scr);
-  }
-
   let strobeTimer = 0;
 
   return {
@@ -448,7 +714,10 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
     throttleLever,
     strobeLight,
     landingLight,
-    updateVisuals: ({ dt, rpmPct, pitch, roll, yaw, flapsDeg, gearDown, throttle, cockpitView }) => {
+    dispose: () => {
+      instrumentTextures.forEach((texture) => texture.dispose());
+    },
+    updateVisuals: ({ dt, rpmPct, pitch, roll, yaw, flapsDeg, gearDown, throttle, cockpitView, instruments }) => {
       // Spin prop / fans
       const spinSpeed = (rpmPct / 100) * 55 * dt;
       if (propeller) {
@@ -475,6 +744,17 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
       yoke.rotation.z = -roll * 0.65;
       yoke.position.z = 0.12 + pitch * 0.08;
       throttleLever.rotation.x = -0.4 + throttle * 0.85;
+
+      // Instruments are drawn from the same per-frame values used by the simulator HUD.
+      const primaryCtx = instrumentDisplays[0].context;
+      if (spec.id === 'cessna172') {
+        drawSixPack(primaryCtx, instruments);
+      } else {
+        drawJetPrimary(primaryCtx, instruments);
+      }
+      instrumentDisplays[0].texture.needsUpdate = true;
+      drawSystems(instrumentDisplays[1].context, instruments);
+      instrumentDisplays[1].texture.needsUpdate = true;
 
       // Hide exterior fuselage nose/parts that clip cockpit camera if needed, keep wings visible!
       cockpitGroup.visible = cockpitView;

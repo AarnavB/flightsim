@@ -98,6 +98,8 @@ export class SimEngine {
   private onTelemetry: (t: TelemetryState) => void;
   private onAtcMessage: (m: AtcMessage) => void;
   private onPhaseChange?: (p: FlightPhase) => void;
+  private onCameraModeChange?: (mode: CameraMode) => void;
+  private onPauseChange?: (paused: boolean) => void;
 
   private camSmoothPos = new THREE.Vector3();
   private camSmoothTarget = new THREE.Vector3();
@@ -112,6 +114,8 @@ export class SimEngine {
       onTelemetry: (t: TelemetryState) => void;
       onAtcMessage: (m: AtcMessage) => void;
       onPhaseChange?: (p: FlightPhase) => void;
+      onCameraModeChange?: (mode: CameraMode) => void;
+      onPauseChange?: (paused: boolean) => void;
     }
   ) {
     this.container = container;
@@ -120,6 +124,8 @@ export class SimEngine {
     this.onTelemetry = callbacks.onTelemetry;
     this.onAtcMessage = callbacks.onAtcMessage;
     this.onPhaseChange = callbacks.onPhaseChange;
+    this.onCameraModeChange = callbacks.onCameraModeChange;
+    this.onPauseChange = callbacks.onPauseChange;
     this.atc = new AtcManager(this.sound, this.onAtcMessage);
   }
 
@@ -245,7 +251,9 @@ export class SimEngine {
       this.inputs.batteryOn = true;
       this.inputs.engineOn = true;
       this.inputs.parkingBrake = false;
-      this.inputs.throttle = 0;
+      // A takeoff session is a hot-start lineup: establish useful thrust immediately.
+      // The pilot can still reduce or increase power with the throttle control / Shift-Ctrl.
+      this.inputs.throttle = 0.68;
       this.inputs.gearDown = true;
       this.inputs.flapsIndex = 1;
 
@@ -516,6 +524,33 @@ export class SimEngine {
         gearDown: this.inputs.gearDown,
         throttle: this.inputs.throttle,
         cockpitView: this.cameraMode === 'cockpit',
+        instruments: {
+          iasKts: physOut.iasKts,
+          tasKts: physOut.tasKts,
+          groundSpeedKts: physOut.groundSpeedKts,
+          altitudeFt: physOut.altitudeFt,
+          aglFt: physOut.aglFt,
+          verticalSpeedFpm: physOut.verticalSpeedFpm,
+          headingDeg: physOut.headingDeg,
+          pitchDeg: physOut.pitchDeg,
+          rollDeg: physOut.rollDeg,
+          yawRateDegSec: physOut.yawRateDegSec,
+          slipDeg: physOut.slipDeg,
+          aoaDeg: physOut.aoaDeg,
+          rpmPct: physOut.rpmPct,
+          fuelPct: physOut.fuelPct,
+          gForce: physOut.gForce,
+          throttlePct: this.inputs.throttle * 100,
+          batteryOn: this.inputs.batteryOn,
+          engineOn: this.inputs.engineOn,
+          gearDown: this.inputs.gearDown,
+          parkingBrake: this.inputs.parkingBrake,
+          spoilers: this.inputs.spoilers,
+          flapsIndex: this.inputs.flapsIndex,
+          onGround: physOut.onGround,
+          stallWarning: physOut.stallWarning,
+          overspeedWarning: physOut.overspeedWarning,
+        },
       });
 
       // Intelligent chunk loading
@@ -812,13 +847,16 @@ export class SimEngine {
     const order: CameraMode[] = ['cockpit', 'chase', 'orbit', 'tower'];
     const next = order[(order.indexOf(this.cameraMode) + 1) % order.length];
     this.cameraMode = next;
+    this.onCameraModeChange?.(next);
     return next;
   }
   public setCameraMode(mode: CameraMode): void {
     this.cameraMode = mode;
+    this.onCameraModeChange?.(mode);
   }
   public setPaused(p: boolean): void {
     this.paused = p;
+    this.onPauseChange?.(p);
   }
   public setQuality(q: GraphicsQuality): void {
     this.config.quality = q;
@@ -836,8 +874,15 @@ export class SimEngine {
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement | null;
+    if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
     this.sound.init();
     this.keys.add(e.code);
+    if (e.repeat) return;
+    if (e.code === 'Escape') {
+      this.setPaused(!this.paused);
+      return;
+    }
     if (e.code === 'KeyG') this.toggleGear();
     if (e.code === 'KeyF') this.cycleFlaps();
     if (e.code === 'KeyP') this.toggleParkingBrake();
@@ -930,6 +975,7 @@ export class SimEngine {
     this.chunkManager?.disposeAll();
     this.airportBuilder?.dispose();
     this.physics?.destroy();
+    this.aircraftModel?.dispose();
     this.sound.dispose();
   }
 }
