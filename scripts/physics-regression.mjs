@@ -19,6 +19,7 @@ const cessna = {
   propellerZeroThrustAdvanceRatio: 1.35,
   propellerEfficiency: 0.82,
   massKg: 1110, lengthM: 8.28, wingspanM: 11, wingAreaM2: 16.2,
+  maxThrustN: 2650,
   wingMeanChordM: 1.47, oswaldEfficiency: 0.78, stallAngleDeg: 15,
   cL0: 0.34, cLAlpha: 5.1, cLMax: 1.88, cD0: 0.032,
   horizontalTailAreaM2: 3.5, verticalTailAreaM2: 2.8, tailArmM: 3.5,
