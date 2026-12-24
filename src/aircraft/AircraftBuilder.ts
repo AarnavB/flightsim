@@ -721,7 +721,7 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
     dispose: () => {
       instrumentTextures.forEach((texture) => texture.dispose());
     },
-    updateVisuals: ({ dt, rpmPct, elevator, aileron, rudder, flapsDeg, gearDown, throttle, cockpitView, instruments }) => {
+    updateVisuals: ({ dt, rpmPct, elevator: elevatorInput, aileron, rudder: rudderInput, flapsDeg, gearDown, throttle, cockpitView, instruments }) => {
       // Spin prop / fans
       const spinSpeed = (rpmPct / 100) * 55 * dt;
       if (propeller) {
@@ -734,8 +734,8 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
       // Control surface deflections
       aileronL.rotation.x = aileron * 0.42;
       aileronR.rotation.x = -aileron * 0.42;
-      elevator.rotation.x = -elevator * 0.45;
-      rudder.rotation.y = rudder * 0.42;
+      elevator.rotation.x = -elevatorInput * 0.45;
+      rudder.rotation.y = rudderInput * 0.42;
       const flapRad = (flapsDeg * Math.PI) / 180;
       flapL.rotation.x = flapRad;
       flapR.rotation.x = flapRad;
@@ -746,7 +746,7 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
 
       // Cockpit yoke & throttle animations
       yoke.rotation.z = -aileron * 0.65;
-      yoke.position.z = 0.12 + elevator * 0.08;
+      yoke.position.z = 0.12 + elevatorInput * 0.08;
       throttleLever.rotation.x = -0.4 + throttle * 0.85;
 
       // Instruments are drawn from the same per-frame values used by the simulator HUD.
