@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:physics": "node --experimental-strip-types scripts/physics-regression.mjs"
   },
   "repository": {
     "type": "git",

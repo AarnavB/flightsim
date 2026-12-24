@@ -454,7 +454,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onLaunch }) => {
             <div className="launch-submit-row">
               <div className="launch-session-note">
                 <span>{mode === 'route' ? 'COLD & DARK START' : mode === 'takeoff' ? 'HOT START · TAKEOFF ROLL' : 'STABILISED FINAL APPROACH'}</span>
-                <small>{mode === 'route' ? 'Cold & dark: press B for battery, I for engine, hold Shift for power and press P to release the parking brake.' : mode === 'takeoff' ? 'Hot start: engine running, brakes released and 68% initial throttle. Hold Shift for more power; Ctrl reduces it.' : 'Aircraft spawns established with gear down and approach power. Use Shift / Ctrl to adjust thrust.'}</small>
+                <small>{mode === 'route' ? 'Cold & dark: press B for battery, I for engine, hold Shift for power and press P to release the parking brake.' : mode === 'takeoff' ? 'Hot start: engine running, brakes released and 100% takeoff power. Hold Ctrl to reduce power.' : 'Aircraft spawns established with gear down and approach power. Use Shift / Ctrl to adjust thrust.'}</small>
               </div>
               <button type="button" onClick={handleLaunch} className="launch-button">
                 <span>Launch flight</span><Play size={17} fill="currentColor" />
@@ -467,8 +467,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onLaunch }) => {
           <span>FLIGHT DECK CONTROLS</span>
           <span><kbd>SHIFT</kbd> Increase power</span>
           <span><kbd>CTRL</kbd> Reduce power</span>
-          <span><kbd>W A S D</kbd> Pitch / roll</span>
-          <span><kbd>Q E</kbd> Rudder</span>
+          <span><kbd>W / S</kbd> Elevator</span>
+          <span><kbd>A / D</kbd> Aileron</span>
+          <span><kbd>Q / E</kbd> Rudder</span>
           <span><kbd>C</kbd> Camera</span>
           <span><kbd>ESC</kbd> Pause</span>
         </footer>

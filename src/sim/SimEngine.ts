@@ -72,9 +72,9 @@ export class SimEngine {
 
   private keys = new Set<string>();
   private inputs: ControlInputs = {
-    pitch: 0,
-    roll: 0,
-    yaw: 0,
+    elevator: 0,
+    aileron: 0,
+    rudder: 0,
     throttle: 0,
     flapsIndex: 0,
     gearDown: true,
@@ -135,6 +135,9 @@ export class SimEngine {
 
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = this.physicsFixedDt;
+    this.world.numSolverIterations = 10;
+    this.world.numInternalPgsIterations = 2;
+    this.world.maxCcdSubsteps = 2;
 
     // Renderer
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -251,9 +254,9 @@ export class SimEngine {
       this.inputs.batteryOn = true;
       this.inputs.engineOn = true;
       this.inputs.parkingBrake = false;
-      // A takeoff session is a hot-start lineup: establish useful thrust immediately.
-      // The pilot can still reduce or increase power with the throttle control / Shift-Ctrl.
-      this.inputs.throttle = 0.68;
+      // Hot-start takeoff configuration: full rated takeoff command.
+      // Propeller thrust still falls with advance ratio; turbofans spool to rated thrust.
+      this.inputs.throttle = 1;
       this.inputs.gearDown = true;
       this.inputs.flapsIndex = 1;
 
@@ -517,9 +520,9 @@ export class SimEngine {
       this.aircraftModel.updateVisuals({
         dt,
         rpmPct: physOut.rpmPct,
-        pitch: this.inputs.pitch,
-        roll: this.inputs.roll,
-        yaw: this.inputs.yaw,
+        elevator: this.inputs.elevator,
+        aileron: this.inputs.aileron,
+        rudder: this.inputs.rudder,
         flapsDeg: this.inputs.flapsIndex * 10,
         gearDown: this.inputs.gearDown,
         throttle: this.inputs.throttle,
@@ -531,6 +534,8 @@ export class SimEngine {
           altitudeFt: physOut.altitudeFt,
           aglFt: physOut.aglFt,
           verticalSpeedFpm: physOut.verticalSpeedFpm,
+          longitudinalAccelerationMps2: physOut.longitudinalAccelerationMps2,
+          windSpeedKts: physOut.windSpeedKts,
           headingDeg: physOut.headingDeg,
           pitchDeg: physOut.pitchDeg,
           rollDeg: physOut.rollDeg,
@@ -790,23 +795,25 @@ export class SimEngine {
   }
 
   private processContinuousInputs(dt: number): void {
-    const rate = 2.6;
-    let targetPitch = 0;
-    let targetRoll = 0;
-    let targetYaw = 0;
+    const rate = 3.0;
+    let targetElevator = 0;
+    let targetAileron = 0;
+    let targetRudder = 0;
 
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) targetPitch = -1; // nose down
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) targetPitch = 1; // nose up
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) targetRoll = -1; // roll left
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) targetRoll = 1; // roll right
-    if (this.keys.has('KeyQ') || this.keys.has('KeyZ')) targetYaw = -1; // yaw left
-    if (this.keys.has('KeyE') || this.keys.has('KeyX')) targetYaw = 1; // yaw right
+    // Three independent primary controls: elevator (pitch), aileron (roll),
+    // rudder (yaw). Ailerons are not converted into yaw or nose-wheel steering.
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) targetElevator = -1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) targetElevator = 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) targetAileron = -1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) targetAileron = 1;
+    if (this.keys.has('KeyQ') || this.keys.has('KeyZ')) targetRudder = -1;
+    if (this.keys.has('KeyE') || this.keys.has('KeyX')) targetRudder = 1;
 
     if (!this.mouseYokeEnabled) {
-      this.inputs.pitch += (targetPitch - this.inputs.pitch) * Math.min(1, dt * rate * 2);
-      this.inputs.roll += (targetRoll - this.inputs.roll) * Math.min(1, dt * rate * 2);
+      this.inputs.elevator += (targetElevator - this.inputs.elevator) * Math.min(1, dt * rate * 2);
+      this.inputs.aileron += (targetAileron - this.inputs.aileron) * Math.min(1, dt * rate * 2);
     }
-    this.inputs.yaw += (targetYaw - this.inputs.yaw) * Math.min(1, dt * rate * 2.5);
+    this.inputs.rudder += (targetRudder - this.inputs.rudder) * Math.min(1, dt * rate * 2);
 
     if (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.keys.has('PageUp')) {
       this.inputs.throttle = Math.min(1, this.inputs.throttle + dt * 0.45);
@@ -908,8 +915,8 @@ export class SimEngine {
     if (this.mouseYokeEnabled && this.container.clientWidth > 0) {
       const nx = (e.clientX / this.container.clientWidth) * 2 - 1;
       const ny = (e.clientY / this.container.clientHeight) * 2 - 1;
-      this.inputs.roll = Math.max(-1, Math.min(1, nx * 1.2));
-      this.inputs.pitch = Math.max(-1, Math.min(1, ny * 1.2));
+      this.inputs.aileron = Math.max(-1, Math.min(1, nx * 1.2));
+      this.inputs.elevator = Math.max(-1, Math.min(1, ny * 1.2));
       return;
     }
 

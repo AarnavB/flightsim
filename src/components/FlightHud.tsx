@@ -179,6 +179,14 @@ export const FlightHud: React.FC<FlightHudProps> = ({
                 <span>FUEL</span>
                 <strong>{Math.round(t.fuelPct)}<small>%</small></strong>
               </div>
+              <div className="flight-readout">
+                <span>ACCEL</span>
+                <strong>{t.longitudinalAccelerationMps2 >= 0 ? '+' : ''}{t.longitudinalAccelerationMps2.toFixed(1)}<small> M/S²</small></strong>
+              </div>
+              <div className="flight-readout">
+                <span>WIND</span>
+                <strong>{t.windSpeedKts.toFixed(1)}<small> KT</small></strong>
+              </div>
             </section>
 
             <section className="flight-panel flight-systems-panel" aria-label="Aircraft controls">
@@ -213,7 +221,7 @@ export const FlightHud: React.FC<FlightHudProps> = ({
                   <MousePointer size={12} /> YOKE <kbd>V</kbd>
                 </button>
               </div>
-              <div className="flight-key-help">SHIFT / CTRL · POWER&nbsp;&nbsp; SPACE · BRAKES&nbsp;&nbsp; C · CAMERA&nbsp;&nbsp; ESC · PAUSE</div>
+              <div className="flight-key-help">W/S · ELEVATOR&nbsp;&nbsp; A/D · AILERON&nbsp;&nbsp; Q/E · RUDDER&nbsp;&nbsp; SHIFT/CTRL · POWER&nbsp;&nbsp; SPACE · BRAKES&nbsp;&nbsp; C · CAMERA</div>
             </section>
           </div>
         </div>

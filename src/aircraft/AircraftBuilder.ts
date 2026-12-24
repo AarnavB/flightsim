@@ -8,6 +8,8 @@ export interface AircraftInstrumentData {
   altitudeFt: number;
   aglFt: number;
   verticalSpeedFpm: number;
+  longitudinalAccelerationMps2: number;
+  windSpeedKts: number;
   headingDeg: number;
   pitchDeg: number;
   rollDeg: number;
@@ -50,9 +52,9 @@ export interface AircraftModelHandle {
   updateVisuals: (params: {
     dt: number;
     rpmPct: number;
-    pitch: number;
-    roll: number;
-    yaw: number;
+    elevator: number;
+    aileron: number;
+    rudder: number;
     flapsDeg: number;
     gearDown: boolean;
     throttle: number;
@@ -279,6 +281,8 @@ function drawSystems(ctx: CanvasRenderingContext2D, d: AircraftInstrumentData): 
     ['FUEL', Math.round(d.fuelPct) + '%', '#7dd3fc'],
     ['THROTTLE', Math.round(d.throttlePct) + '%', '#7dd3fc'],
     ['GROUND SPEED', Math.round(d.groundSpeedKts) + ' KTS', '#7dd3fc'],
+    ['LONGITUDINAL ACCEL', d.longitudinalAccelerationMps2.toFixed(1) + ' M/S²', '#7dd3fc'],
+    ['WIND', d.windSpeedKts.toFixed(1) + ' KTS', '#7dd3fc'],
     ['GEAR', d.gearDown ? 'DOWN' : 'UP', d.gearDown ? '#4ade80' : '#fbbf24'],
     ['FLAPS', (d.flapsIndex * 10) + '°', '#7dd3fc'],
     ['PARK BRAKE', d.parkingBrake ? 'SET' : 'RELEASED', d.parkingBrake ? '#fbbf24' : '#4ade80'],
@@ -291,11 +295,11 @@ function drawSystems(ctx: CanvasRenderingContext2D, d: AircraftInstrumentData): 
     const col = i % 2;
     const row = Math.floor(i / 2);
     const x = 30 + col * 354;
-    const y = 94 + row * 62;
+    const y = 82 + row * 54;
     ctx.fillStyle = '#0b1a29';
-    ctx.fillRect(x, y, colW, 48);
-    drawText(ctx, label, x + 14, y + 19, 14, '#94a3b8');
-    drawText(ctx, value, x + colW - 14, y + 32, 18, color, 'right');
+    ctx.fillRect(x, y, colW, 46);
+    drawText(ctx, label, x + 14, y + 18, 13, '#94a3b8');
+    drawText(ctx, value, x + colW - 14, y + 31, 17, color, 'right');
   });
 
   const warning = d.stallWarning ? 'STALL WARNING' : d.overspeedWarning ? 'OVERSPEED' : d.onGround ? 'GROUND' : 'AIRBORNE';
@@ -717,7 +721,7 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
     dispose: () => {
       instrumentTextures.forEach((texture) => texture.dispose());
     },
-    updateVisuals: ({ dt, rpmPct, pitch, roll, yaw, flapsDeg, gearDown, throttle, cockpitView, instruments }) => {
+    updateVisuals: ({ dt, rpmPct, elevator, aileron, rudder, flapsDeg, gearDown, throttle, cockpitView, instruments }) => {
       // Spin prop / fans
       const spinSpeed = (rpmPct / 100) * 55 * dt;
       if (propeller) {
@@ -728,10 +732,10 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
       }
 
       // Control surface deflections
-      aileronL.rotation.x = roll * 0.42;
-      aileronR.rotation.x = -roll * 0.42;
-      elevator.rotation.x = -pitch * 0.45;
-      rudder.rotation.y = yaw * 0.42;
+      aileronL.rotation.x = aileron * 0.42;
+      aileronR.rotation.x = -aileron * 0.42;
+      elevator.rotation.x = -elevator * 0.45;
+      rudder.rotation.y = rudder * 0.42;
       const flapRad = (flapsDeg * Math.PI) / 180;
       flapL.rotation.x = flapRad;
       flapR.rotation.x = flapRad;
@@ -741,8 +745,8 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
       landingLight.intensity = gearDown ? 3.5 : 0;
 
       // Cockpit yoke & throttle animations
-      yoke.rotation.z = -roll * 0.65;
-      yoke.position.z = 0.12 + pitch * 0.08;
+      yoke.rotation.z = -aileron * 0.65;
+      yoke.position.z = 0.12 + elevator * 0.08;
       throttleLever.rotation.x = -0.4 + throttle * 0.85;
 
       // Instruments are drawn from the same per-frame values used by the simulator HUD.

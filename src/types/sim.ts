@@ -88,6 +88,42 @@ export interface AircraftSpec {
   wingspanM: number;
   lengthM: number;
   maxThrustN: number;
+  propulsionType: 'propeller' | 'turbofan';
+  shaftPowerW: number;
+  propellerDiameterM: number;
+  propellerRpm: number;
+  propellerCt0: number;
+  propellerZeroThrustAdvanceRatio: number;
+  propellerEfficiency: number;
+  engineSpoolUpSec: number;
+  engineSpoolDownSec: number;
+  wingMeanChordM: number;
+  oswaldEfficiency: number;
+  stallAngleDeg: number;
+  horizontalTailAreaM2: number;
+  verticalTailAreaM2: number;
+  tailArmM: number;
+  clBeta: number;
+  clP: number;
+  clDeltaAileron: number;
+  cmAlpha: number;
+  cmQ: number;
+  cmDeltaElevator: number;
+  cnBeta: number;
+  cnR: number;
+  cnDeltaRudder: number;
+  maxAileronDeflectionDeg: number;
+  maxElevatorDeflectionDeg: number;
+  maxRudderDeflectionDeg: number;
+  mainGearTrackM: number;
+  mainGearZ: number;
+  noseGearZ: number;
+  wheelRadiusM: number;
+  noseWheelSteeringDeg: number;
+  tireFrictionCoefficient: number;
+  rollingResistanceCoefficient: number;
+  gearStaticDeflectionM: number;
+  gearMaxCompressionM: number;
   cruiseSpeedKts: number;
   stallSpeedKts: number;
   vRotateKts: number;
@@ -132,9 +168,9 @@ export interface SimLaunchConfig {
 }
 
 export interface ControlInputs {
-  pitch: number; // -1 (nose down) to +1 (nose up)
-  roll: number; // -1 (left) to +1 (right)
-  yaw: number; // -1 (left) to +1 (right)
+  elevator: number; // -1 (nose down) to +1 (nose up)
+  aileron: number; // -1 (left roll) to +1 (right roll)
+  rudder: number; // -1 (nose left) to +1 (nose right)
   throttle: number; // 0 to 1
   flapsIndex: number; // 0, 1, 2, 3 (0, 10, 20, 30 deg)
   gearDown: boolean;
@@ -152,6 +188,8 @@ export interface TelemetryState {
   altitudeFt: number;
   aglFt: number;
   verticalSpeedFpm: number;
+  longitudinalAccelerationMps2: number;
+  windSpeedKts: number;
   headingDeg: number;
   trackDeg: number;
   pitchDeg: number;
