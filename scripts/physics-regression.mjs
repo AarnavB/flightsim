@@ -45,7 +45,8 @@ const lowAlphaCl = liftCoefficient(cessna, 4 * Math.PI / 180, 0);
 const nearStallCl = liftCoefficient(cessna, 14 * Math.PI / 180, 0);
 const postStallCl = liftCoefficient(cessna, 32 * Math.PI / 180, 0);
 assert.ok(nearStallCl > lowAlphaCl, 'lift coefficient rises on the attached lift curve');
-assert.ok(Math.abs(nearStallCl - cessna.cLMax) < 1e-9, 'C172 lift curve reaches calibrated CLmax at its stall angle');
+const clAtStall = liftCoefficient(cessna, cessna.stallAngleDeg * Math.PI / 180, 0);
+assert.ok(Math.abs(clAtStall - cessna.cLMax) < 1e-9, 'C172 lift curve reaches calibrated CLmax at its stall angle');
 assert.ok(postStallCl < nearStallCl, 'lift coefficient falls through post-stall transition');
 
 const clean = liftDragCoefficients(cessna, 0.7, 0.08, 0.1, 0, true, false, 1000);

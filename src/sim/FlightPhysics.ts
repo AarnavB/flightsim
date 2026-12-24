@@ -217,7 +217,8 @@ export class FlightPhysics {
   private applyLandingGearForces(
     dt: number,
     inputs: ControlInputs,
-    groundSpeedMps: number
+    groundSpeedMps: number,
+    aerodynamicSideForceN: number
   ): GearStepResult {
     if (!inputs.gearDown) return { contacts: 0, normalLoadN: 0 };
 
@@ -296,7 +297,12 @@ export class FlightPhysics {
         Math.max(1.5, Math.abs(longitudinalSpeed))
       );
       const frictionLimit = this.spec.tireFrictionCoefficient * springForce;
-      const lateralDemand = -slipAngle * springForce * 4.2;
+      // Static tyre friction reacts against crosswind side load even when the
+      // aircraft is not yet moving. As speed builds, slip-angle tyre response
+      // takes over and both contributions remain inside the friction circle.
+      const staticSideLoad = aerodynamicSideForceN *
+        this.rightWorld.dot(this.wheelRight) / 3;
+      const lateralDemand = -staticSideLoad - slipAngle * springForce * 4.2;
       const lateralForce = clamp(lateralDemand, -frictionLimit, frictionLimit);
       const longitudinalLimit = Math.sqrt(
         Math.max(0, frictionLimit * frictionLimit - lateralForce * lateralForce)
@@ -389,12 +395,20 @@ export class FlightPhysics {
     const groundSpeedMps = Math.hypot(this.worldVelocity.x, this.worldVelocity.z);
     const groundSpeedKts = groundSpeedMps * MS_TO_KTS;
 
+    const sideForceN = -dynamicPressurePa * this.spec.wingAreaM2 * 0.11 *
+      Math.sin(sideslipRad);
+
     this.body.resetForces(true);
     this.body.resetTorques(true);
     this.totalForce.set(0, 0, 0);
     this.groundForce.set(0, 0, 0);
 
-    const gearResult = this.applyLandingGearForces(stepDt, inputs, groundSpeedMps);
+    const gearResult = this.applyLandingGearForces(
+      stepDt,
+      inputs,
+      groundSpeedMps,
+      sideForceN
+    );
     const bellyClearance = this.bodyPosition.y - this.hullHalfHeight - terrainY;
     const onGround = inputs.gearDown
       ? gearResult.contacts > 0
@@ -516,8 +530,6 @@ export class FlightPhysics {
       this.totalForce.addScaledVector(this.airDirection, -dragN);
     }
 
-    const sideForceN = -dynamicPressurePa * this.spec.wingAreaM2 * 0.11 *
-      Math.sin(sideslipRad);
     this.totalForce.addScaledVector(this.rightWorld, sideForceN);
     this.totalForce.addScaledVector(this.forwardWorld, thrustN);
 
