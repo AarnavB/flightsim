@@ -21,9 +21,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Inspect package manifest and lockfile
-        run: |
-          node -e "const p=require('./package.json'); const l=require('./package-lock.json'); console.log(JSON.stringify({manifestDependencies:p.dependencies, lockDependencies:l.packages[''].dependencies, manifestRapier:JSON.stringify(p).includes('rapier'), lockRapier:JSON.stringify(l).includes('rapier')}, null, 2))"
       - name: Install dependencies
         run: npm ci
       - name: Deterministic physics regression suite

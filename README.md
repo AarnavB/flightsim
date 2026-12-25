@@ -12,7 +12,7 @@ The aircraft simulation is implemented in src/sim/FlightPhysics.ts and the focus
 - **Ground handling:** three independently loaded gear stations, spring/damper suspension, wheel angular velocity, longitudinal/lateral tyre slip, friction-circle force limits, nosewheel steering, rolling resistance and braking.
 - **Collision and incidents:** terrain/runway contact sampling, airframe probe volumes, airport-building impacts, touchdown sink-rate and landing-gear overload detection.
 
-The world renderer remains in Three.js. The aircraft's motion and ground constraints are owned by the custom fixed-step solver; Rapier is not part of the simulation or dependency graph.
+The world renderer remains in Three.js. The aircraft's motion and ground constraints are owned by the custom fixed-step solver; no Rapier body, world step or collider participates in the application physics path. The existing @types/three development type package still brings Rapier in transitively, but the simulator does not import or execute it.
 
 ## Controls
 
