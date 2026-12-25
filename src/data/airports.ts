@@ -1,4 +1,4 @@
-import { Airport, NavWaypoint, Runway, RunwayEnd } from '../types/sim';
+import type { Airport, NavWaypoint, Runway, RunwayEnd } from '../types/sim';
 
 /**
  * Helper to compute runway end thresholds from center, headingDeg, and length.

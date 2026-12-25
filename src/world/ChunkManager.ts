@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import type RAPIER from '@dimforge/rapier3d-compat';
 import { GraphicsQuality } from '../types/sim';
 import { getBiomeColor, getTerrainHeight, noise2D } from './noise';
-import { AIRPORTS, headingToUnitVec } from '../data/airports';
+import { AIRPORTS } from '../data/airports';
 
 export const CHUNK_SIZE = 2000; // 2km x 2km per chunk
 
@@ -12,8 +11,6 @@ interface ChunkEntry {
   cz: number;
   mesh: THREE.Mesh;
   trees?: THREE.InstancedMesh;
-  collider?: RAPIER.Collider;
-  rigidBody?: RAPIER.RigidBody;
   lastVisibleTime: number;
 }
 
@@ -28,8 +25,6 @@ const QUALITY_CONFIG: Record<
 
 export class ChunkManager {
   private scene: THREE.Scene;
-  private world: RAPIER.World;
-  private rapier: typeof RAPIER;
   private quality: GraphicsQuality;
   private chunks = new Map<string, ChunkEntry>();
 
@@ -38,15 +33,8 @@ export class ChunkManager {
   private treeMat: THREE.MeshStandardMaterial;
   private waterMesh: THREE.Mesh;
 
-  constructor(
-    scene: THREE.Scene,
-    world: RAPIER.World,
-    rapier: typeof RAPIER,
-    quality: GraphicsQuality
-  ) {
+  constructor(scene: THREE.Scene, quality: GraphicsQuality) {
     this.scene = scene;
-    this.world = world;
-    this.rapier = rapier;
     this.quality = quality;
 
     this.terrainMaterial = new THREE.MeshStandardMaterial({
@@ -99,7 +87,6 @@ export class ChunkManager {
    * - Keeps ocean centered under aircraft
    * - Prioritizes closest + forward-facing chunks
    * - Builds at most `maxBuildsPerFrame` chunks per frame to avoid stutters
-   * - Only attaches Rapier physics colliders to the nearest 3x3 chunks around aircraft
    * - Unloads & disposes chunks outside hysteresis radius
    */
   public update(aircraftPos: THREE.Vector3, forwardVec: THREE.Vector3, nowSec: number): void {
@@ -124,13 +111,6 @@ export class ChunkManager {
         const existing = this.chunks.get(key);
         if (existing) {
           existing.lastVisibleTime = nowSec;
-          // Attach or detach physics collider depending on proximity (within 1 chunk)
-          const needsCollider = Math.abs(dx) <= 1 && Math.abs(dz) <= 1;
-          if (needsCollider && !existing.collider) {
-            this.attachCollider(existing);
-          } else if (!needsCollider && existing.collider) {
-            this.detachCollider(existing);
-          }
         } else {
           // Priority score: closer is better, forward-facing gets bonus
           const chunkCenterX = (cx + 0.5) * CHUNK_SIZE - aircraftPos.x;
@@ -149,9 +129,6 @@ export class ChunkManager {
     for (let i = 0; i < buildCount; i++) {
       const { cx, cz } = needed[i];
       const entry = this.createChunk(cx, cz, cfg.segments, cfg.maxTreesPerChunk, nowSec);
-      if (Math.abs(cx - centerCx) <= 1 && Math.abs(cz - centerCz) <= 1) {
-        this.attachCollider(entry);
-      }
       this.chunks.set(entry.key, entry);
     }
 
@@ -167,7 +144,7 @@ export class ChunkManager {
   }
 
   /**
-   * Synchronously ensures the 3x3 chunks around a spawn point are loaded with physics colliders.
+   * Synchronously ensures the 3x3 visual terrain chunks around a spawn point are loaded.
    */
   public ensureAreaLoaded(worldX: number, worldZ: number): void {
     const cfg = QUALITY_CONFIG[this.quality];
@@ -184,9 +161,6 @@ export class ChunkManager {
         if (!entry) {
           entry = this.createChunk(cx, cz, cfg.segments, cfg.maxTreesPerChunk, nowSec);
           this.chunks.set(key, entry);
-        }
-        if (!entry.collider) {
-          this.attachCollider(entry);
         }
       }
     }
@@ -292,113 +266,7 @@ export class ChunkManager {
     return false;
   }
 
-  private isAirportPavement(x: number, z: number): boolean {
-    for (const airport of AIRPORTS) {
-      // Runways use their published heading and dimensions.
-      for (const runway of airport.runways) {
-        const direction = headingToUnitVec(runway.headingDeg);
-        const rightX = -direction.z;
-        const rightZ = direction.x;
-        const dx = x - runway.center.x;
-        const dz = z - runway.center.z;
-        const along = dx * direction.x + dz * direction.z;
-        const across = dx * rightX + dz * rightZ;
-        if (
-          Math.abs(along) <= runway.length / 2 + 3 &&
-          Math.abs(across) <= runway.width / 2 + 3
-        ) {
-          return true;
-        }
-      }
-
-      // Parking apron dimensions must match AirportBuilder's flat apron slab.
-      if (airport.parkingStands.length > 0) {
-        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-        for (const stand of airport.parkingStands) {
-          minX = Math.min(minX, stand.position.x);
-          maxX = Math.max(maxX, stand.position.x);
-          minZ = Math.min(minZ, stand.position.z);
-          maxZ = Math.max(maxZ, stand.position.z);
-        }
-        const padWidth = Math.max(220, maxX - minX + 180);
-        const padDepth = Math.max(180, maxZ - minZ + 160);
-        const padCenterX = (minX + maxX) / 2;
-        const padCenterZ = (minZ + maxZ) / 2;
-        if (
-          Math.abs(x - padCenterX) <= padWidth / 2 + 2 &&
-          Math.abs(z - padCenterZ) <= padDepth / 2 + 2
-        ) {
-          return true;
-        }
-      }
-
-      // Taxiway centerline points are stored as independent segment pairs.
-      for (let i = 0; i + 1 < airport.taxiPathPoints.length; i += 2) {
-        const a = airport.taxiPathPoints[i];
-        const b = airport.taxiPathPoints[i + 1];
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const length = Math.hypot(dx, dz);
-        if (length < 1) continue;
-        const ux = dx / length;
-        const uz = dz / length;
-        const along = (x - a.x) * ux + (z - a.z) * uz;
-        const across = Math.abs((x - a.x) * -uz + (z - a.z) * ux);
-        if (along >= -2 && along <= length + 2 && across <= 13) return true;
-      }
-    }
-    return false;
-  }
-
-  private attachCollider(entry: ChunkEntry): void {
-    if (entry.collider) return;
-    const geo = entry.mesh.geometry;
-    const pos = geo.attributes.position as THREE.BufferAttribute;
-    const idx = geo.index;
-    if (!idx) return;
-
-    const vertices = new Float32Array(pos.array);
-    const filteredIndices: number[] = [];
-    for (let i = 0; i < idx.count; i += 3) {
-      const a = idx.getX(i);
-      const b = idx.getX(i + 1);
-      const c = idx.getX(i + 2);
-      const centerX =
-        entry.mesh.position.x + (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
-      const centerZ =
-        entry.mesh.position.z + (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
-
-      // Paved airport surfaces have dedicated, smoother box colliders. Do not
-      // leave coincident terrain triangles underneath them.
-      if (this.isAirportPavement(centerX, centerZ)) continue;
-      filteredIndices.push(a, b, c);
-    }
-    if (filteredIndices.length < 3) return;
-
-    const indices = new Uint32Array(filteredIndices);
-    const rbDesc = this.rapier.RigidBodyDesc.fixed().setTranslation(
-      entry.mesh.position.x,
-      entry.mesh.position.y,
-      entry.mesh.position.z
-    );
-    const rb = this.world.createRigidBody(rbDesc);
-    const colDesc = this.rapier.ColliderDesc.trimesh(vertices, indices).setFriction(0.6);
-    const collider = this.world.createCollider(colDesc, rb);
-
-    entry.rigidBody = rb;
-    entry.collider = collider;
-  }
-
-  private detachCollider(entry: ChunkEntry): void {
-    if (entry.rigidBody) {
-      this.world.removeRigidBody(entry.rigidBody);
-      entry.rigidBody = undefined;
-      entry.collider = undefined;
-    }
-  }
-
   private disposeChunk(entry: ChunkEntry): void {
-    this.detachCollider(entry);
     this.scene.remove(entry.mesh);
     entry.mesh.geometry.dispose();
     if (entry.trees) {
