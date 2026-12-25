@@ -119,7 +119,7 @@ export function solveLandingGear(
     const brakeRatio = i === 0
       ? 0
       : inputs.parkingBrake ? 0.96 : inputs.brakes ? 0.62 : 0;
-    const brakeDirection = Math.sign(wheels[i].angularVelocityRadSec);
+    const brakeDirection = Math.sign(wheels[i].angularVelocityRadSec || longitudinalSpeed);
     const brakeTorque = brakeRatio * frictionLimit * wheelRadius * 1.25;
 
     const combined = Math.hypot(longitudinalForce, lateralForce);
