@@ -170,7 +170,8 @@ function runEngine(spec, throttle, speed, pressureRatio, density) {
   const freeRollingForce = rollingForceWithBrake(false);
   const serviceBrakeForce = rollingForceWithBrake(true);
   assert.ok(serviceBrakeForce < freeRollingForce - 100,
-    'main-wheel brakes must create a measurable backward tyre force');
+    'main-wheel brakes must create a measurable backward tyre force (free=' +
+      freeRollingForce.toFixed(2) + 'N, braked=' + serviceBrakeForce.toFixed(2) + 'N)');
 }
 
 // Crosswind must be reacted by parked tyre friction instead of moving the aircraft sideways.
