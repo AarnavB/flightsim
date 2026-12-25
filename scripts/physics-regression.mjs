@@ -165,13 +165,23 @@ function runEngine(spec, throttle, speed, pressureRatio, density) {
         rollingInputs, AIRPORTS, testWheels, DT, new THREE.Vector3()
       );
     }
-    return result.forceWorld.dot(forward);
+    return {
+      force: result.forceWorld.dot(forward),
+      contacts: result.contacts.map((contact) => ({
+        index: contact.index,
+        normalLoadN: contact.normalLoadN,
+        slip: contact.longitudinalSlip,
+      })),
+      wheelSpeeds: testWheels.map((wheel) => wheel.angularVelocityRadSec),
+    };
   }
-  const freeRollingForce = rollingForceWithBrake(false);
-  const serviceBrakeForce = rollingForceWithBrake(true);
+  const freeRolling = rollingForceWithBrake(false);
+  const serviceBraked = rollingForceWithBrake(true);
+  const freeRollingForce = freeRolling.force;
+  const serviceBrakeForce = serviceBraked.force;
   assert.ok(serviceBrakeForce < freeRollingForce - 100,
     'main-wheel brakes must create a measurable backward tyre force (free=' +
-      freeRollingForce.toFixed(2) + 'N, braked=' + serviceBrakeForce.toFixed(2) + 'N)');
+      JSON.stringify(freeRolling) + ', braked=' + JSON.stringify(serviceBraked) + ')');
 }
 
 // Crosswind must be reacted by parked tyre friction instead of moving the aircraft sideways.
