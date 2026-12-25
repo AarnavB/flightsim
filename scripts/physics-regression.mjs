@@ -144,7 +144,7 @@ function runEngine(spec, throttle, speed, pressureRatio, density) {
   const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
   const wheels = createWheelStates();
   const contact = solveLandingGear(
-    C172, spawn.position, q, forward.multiplyScalar(12), new THREE.Vector3(),
+    C172, spawn.position, q, forward.clone().multiplyScalar(12), new THREE.Vector3(),
     { ...neutral, brakes: true, parkingBrake: false }, AIRPORTS, wheels,
     DT, new THREE.Vector3()
   );
