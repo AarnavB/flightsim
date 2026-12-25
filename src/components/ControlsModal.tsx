@@ -21,8 +21,8 @@ const CONTROL_GROUPS = [
   {
     title: 'Power and aircraft systems',
     rows: [
-      ['Shift', 'Increase throttle'],
-      ['Ctrl', 'Decrease throttle'],
+      ['Shift / PageUp', 'Increase throttle'],
+      ['Ctrl / PageDown', 'Decrease throttle'],
       ['Space', 'Wheel brakes'],
       ['P', 'Parking brake'],
       ['G', 'Landing gear up / down'],

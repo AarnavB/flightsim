@@ -170,7 +170,7 @@ export class SimEngine {
       headingDeg,
       initialSpeedKts,
       this.config.weather,
-      headingDeg,
+      this.getWindReferenceHeading(headingDeg),
       AIRPORTS
     );
     this.previousPhysicsPosition.copy(this.physics.position);
@@ -212,6 +212,24 @@ export class SimEngine {
     this.sunLight = new THREE.DirectionalLight(p.sunColor, p.sunInt);
     this.sunLight.position.set(600, p.sunY, -400);
     this.scene.add(this.sunLight);
+  }
+
+  private getWindReferenceHeading(fallbackHeadingDeg: number): number {
+    if (this.config.mode !== 'route' || !this.config.flightPlan) {
+      return fallbackHeadingDeg;
+    }
+
+    const flightPlan = this.config.flightPlan;
+    const departureAirport = getAirport(flightPlan.departureIcao);
+    const departureRunway =
+      departureAirport.runways.find((runway) =>
+        runway.ends.some((end) => end.id === flightPlan.departureRunwayId)
+      ) ?? departureAirport.runways[0];
+    const departureEnd = departureRunway.ends.find(
+      (end) => end.id === flightPlan.departureRunwayId
+    );
+
+    return departureEnd?.headingDeg ?? departureRunway.headingDeg;
   }
 
   private computeSpawnState(): { spawnPos: THREE.Vector3; headingDeg: number; initialSpeedKts: number } {
