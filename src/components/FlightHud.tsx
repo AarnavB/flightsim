@@ -10,6 +10,7 @@ import {
   Navigation,
   Radio,
   MousePointer,
+  Keyboard,
 } from 'lucide-react';
 import {
   CameraMode,
@@ -46,6 +47,7 @@ interface FlightHudProps {
   onToggleSpoilers: () => void;
   onRequestAtc: () => void;
   onQualityChange: (q: GraphicsQuality) => void;
+  onShowControls: () => void;
 }
 
 const PHASE_LABELS: Record<FlightPhase, string> = {
@@ -93,6 +95,7 @@ export const FlightHud: React.FC<FlightHudProps> = ({
   onToggleSpoilers,
   onRequestAtc,
   onQualityChange,
+  onShowControls,
 }) => {
   const latestAtc = atcMessages[atcMessages.length - 1];
   const showEndState = t.crashed || t.phase === 'PARKED';
@@ -101,6 +104,11 @@ export const FlightHud: React.FC<FlightHudProps> = ({
 
   return (
     <>
+      {cockpitView && (
+        <button type="button" className="flight-controls-button" onClick={onShowControls} aria-label="Open flight controls guide">
+          <Keyboard size={15} /> CONTROLS <kbd>H</kbd>
+        </button>
+      )}
       {!cockpitView && (
         <div className="flight-overlay">
           <div className="flight-topline">
@@ -118,9 +126,9 @@ export const FlightHud: React.FC<FlightHudProps> = ({
                 <strong>{t.activeWaypointName}</strong>
                 <span className="mono">{t.distToWaypointNm.toFixed(1)} NM</span>
               </div>
-              {(t.stallWarning || t.overspeedWarning || t.terrainWarning) && (
+              {(t.stallWarning || t.stalled || t.overspeedWarning || t.terrainWarning) && (
                 <div className="flight-warnings">
-                  {t.stallWarning && <span className="warning-red">STALL</span>}
+                  {(t.stallWarning || t.stalled) && <span className="warning-red">{t.stalled ? 'STALL' : 'STALL WARNING'}</span>}
                   {t.overspeedWarning && <span className="warning-amber">OVERSPEED</span>}
                   {t.terrainWarning && <span className="warning-red">PULL UP · GEAR</span>}
                 </div>
@@ -137,6 +145,9 @@ export const FlightHud: React.FC<FlightHudProps> = ({
               <ActionButton onClick={onToggleMute} title="Toggle audio">
                 {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
                 {muted ? 'MUTED' : 'AUDIO'}
+              </ActionButton>
+              <ActionButton onClick={onShowControls} title="Open flight controls (H)">
+                <Keyboard size={14} /> CONTROLS
               </ActionButton>
               <ActionButton onClick={onRequestAtc} title="Contact air traffic control">
                 <Radio size={14} /> ATC
@@ -235,7 +246,10 @@ export const FlightHud: React.FC<FlightHudProps> = ({
                 <AlertTriangle className="modal-icon-danger" size={42} />
                 <p className="modal-eyebrow">SIMULATION EVENT</p>
                 <h2>Aircraft incident</h2>
-                <p className="modal-copy">{t.crashReason ?? 'Terrain or structural impact'}</p>
+                <p className="modal-copy">
+                  {t.crashReason ?? 'Terrain or structural impact'}
+                  {t.collisionImpactKts !== undefined ? ' · Impact ' + Math.round(t.collisionImpactKts) + ' KT' : ''}
+                </p>
               </>
             ) : t.phase === 'PARKED' ? (
               <>

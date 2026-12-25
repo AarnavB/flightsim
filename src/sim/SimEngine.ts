@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import RAPIER from '@dimforge/rapier3d-compat';
 import {
   AircraftSpec,
   AtcMessage,
@@ -31,7 +30,6 @@ export class SimEngine {
   private renderer!: THREE.WebGLRenderer;
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
-  private world!: RAPIER.World;
 
   private chunkManager!: ChunkManager;
   private airportBuilder!: AirportBuilder;
@@ -100,6 +98,7 @@ export class SimEngine {
   private onPhaseChange?: (p: FlightPhase) => void;
   private onCameraModeChange?: (mode: CameraMode) => void;
   private onPauseChange?: (paused: boolean) => void;
+  private onControlsRequested?: () => void;
 
   private camSmoothPos = new THREE.Vector3();
   private camSmoothTarget = new THREE.Vector3();
@@ -116,6 +115,7 @@ export class SimEngine {
       onPhaseChange?: (p: FlightPhase) => void;
       onCameraModeChange?: (mode: CameraMode) => void;
       onPauseChange?: (paused: boolean) => void;
+      onControlsRequested?: () => void;
     }
   ) {
     this.container = container;
@@ -126,18 +126,12 @@ export class SimEngine {
     this.onPhaseChange = callbacks.onPhaseChange;
     this.onCameraModeChange = callbacks.onCameraModeChange;
     this.onPauseChange = callbacks.onPauseChange;
+    this.onControlsRequested = callbacks.onControlsRequested;
     this.atc = new AtcManager(this.sound, this.onAtcMessage);
   }
 
-  public async init(): Promise<void> {
-    await RAPIER.init();
+  public init(): void {
     if (this.disposed) return;
-
-    this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-    this.world.timestep = this.physicsFixedDt;
-    this.world.numSolverIterations = 10;
-    this.world.numInternalPgsIterations = 2;
-    this.world.maxCcdSubsteps = 2;
 
     // Renderer
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -159,8 +153,8 @@ export class SimEngine {
     this.setupAtmosphere(this.config.timeOfDay);
 
     // World & Airports
-    this.chunkManager = new ChunkManager(this.scene, this.world, RAPIER, this.config.quality);
-    this.airportBuilder = new AirportBuilder(this.scene, this.world, RAPIER);
+    this.chunkManager = new ChunkManager(this.scene, this.config.quality);
+    this.airportBuilder = new AirportBuilder(this.scene);
 
     // Aircraft Model
     this.aircraftModel = buildAircraftModel(this.spec);
@@ -171,19 +165,17 @@ export class SimEngine {
     this.chunkManager.ensureAreaLoaded(spawnPos.x, spawnPos.z);
 
     this.physics = new FlightPhysics(
-      RAPIER,
-      this.world,
       this.spec,
       spawnPos,
       headingDeg,
       initialSpeedKts,
-      this.config.weather
+      this.config.weather,
+      headingDeg,
+      AIRPORTS
     );
-    const initialPosition = this.physics.body.translation();
-    const initialRotation = this.physics.body.rotation();
-    this.previousPhysicsPosition.set(initialPosition.x, initialPosition.y, initialPosition.z);
+    this.previousPhysicsPosition.copy(this.physics.position);
     this.currentPhysicsPosition.copy(this.previousPhysicsPosition);
-    this.previousPhysicsRotation.set(initialRotation.x, initialRotation.y, initialRotation.z, initialRotation.w);
+    this.previousPhysicsRotation.copy(this.physics.rotation);
     this.currentPhysicsRotation.copy(this.previousPhysicsRotation);
     this.physicsAccumulator = this.physicsFixedDt;
     this.lastPhysicsOutput = null;
@@ -483,17 +475,8 @@ export class SimEngine {
         this.previousPhysicsPosition.copy(this.currentPhysicsPosition);
         this.previousPhysicsRotation.copy(this.currentPhysicsRotation);
         this.lastPhysicsOutput = this.physics.step(this.physicsFixedDt, this.inputs);
-        this.world.step();
-
-        const simPosition = this.physics.body.translation();
-        const simRotation = this.physics.body.rotation();
-        this.currentPhysicsPosition.set(simPosition.x, simPosition.y, simPosition.z);
-        this.currentPhysicsRotation.set(
-          simRotation.x,
-          simRotation.y,
-          simRotation.z,
-          simRotation.w
-        );
+        this.currentPhysicsPosition.copy(this.physics.position);
+        this.currentPhysicsRotation.copy(this.physics.rotation);
 
         this.physicsAccumulator -= this.physicsFixedDt;
         substeps++;
@@ -527,6 +510,7 @@ export class SimEngine {
         gearDown: this.inputs.gearDown,
         throttle: this.inputs.throttle,
         cockpitView: this.cameraMode === 'cockpit',
+        wheelAngularVelocitiesRadSec: physOut.wheelAngularVelocitiesRadSec,
         instruments: {
           iasKts: physOut.iasKts,
           tasKts: physOut.tasKts,
@@ -802,8 +786,8 @@ export class SimEngine {
 
     // Three independent primary controls: elevator (pitch), aileron (roll),
     // rudder (yaw). Ailerons are not converted into yaw or nose-wheel steering.
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) targetElevator = -1;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) targetElevator = 1;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) targetElevator = 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) targetElevator = -1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) targetAileron = -1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) targetAileron = 1;
     if (this.keys.has('KeyQ') || this.keys.has('KeyZ')) targetRudder = -1;
@@ -890,6 +874,10 @@ export class SimEngine {
       this.setPaused(!this.paused);
       return;
     }
+    if (e.code === 'KeyH') {
+      this.onControlsRequested?.();
+      return;
+    }
     if (e.code === 'KeyG') this.toggleGear();
     if (e.code === 'KeyF') this.cycleFlaps();
     if (e.code === 'KeyP') this.toggleParkingBrake();
@@ -913,8 +901,9 @@ export class SimEngine {
 
   private onMouseMove = (e: MouseEvent) => {
     if (this.mouseYokeEnabled && this.container.clientWidth > 0) {
-      const nx = (e.clientX / this.container.clientWidth) * 2 - 1;
-      const ny = (e.clientY / this.container.clientHeight) * 2 - 1;
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
       this.inputs.aileron = Math.max(-1, Math.min(1, nx * 1.2));
       this.inputs.elevator = Math.max(-1, Math.min(1, ny * 1.2));
       return;

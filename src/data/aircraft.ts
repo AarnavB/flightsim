@@ -1,4 +1,4 @@
-import { AircraftSpec } from '../types/sim';
+import type { AircraftSpec } from '../types/sim';
 
 export const AIRCRAFT_SPECS: Record<AircraftSpec['id'], AircraftSpec> = {
   cessna172: {

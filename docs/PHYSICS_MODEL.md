@@ -1,95 +1,49 @@
-# Flight dynamics model
+# Flight dynamics and ground-contact model
 
-## Purpose and scope
+## Ownership and time integration
 
-This document describes the simulator's engineering-oriented flight model. It is a deterministic, real-time 6-degree-of-freedom approximation, not a CFD solver and not a certified aircraft performance model. It is designed to produce coherent force and moment behaviour at the simulator's 120 Hz physics rate and to provide explicit places to calibrate each aircraft.
+FlightPhysics is the sole owner of aircraft position, orientation, linear velocity, body angular velocity, fuel, engine state, wheel state and incident state. The old Rapier aircraft body, Rapier world stepping and Rapier terrain/runway colliders have been removed. Three.js remains responsible for rendering only.
 
-## Environment and wind
+The simulation is advanced at a fixed 120 Hz by SimEngine. Each step evaluates the environment, air-relative velocity, propulsion, aerodynamic loads, landing-gear loads, collision probes, and rigid-body integration in a deterministic order. Translational motion is integrated from the sum of applied forces and mass. Rotational motion uses body-frame moments, principal-axis inertia and quaternion orientation.
 
-The atmosphere uses an International Standard Atmosphere approximation through the troposphere and lower stratosphere. Temperature, pressure, density and speed of sound are calculated from altitude. Aerodynamic forces use air-relative velocity, not ground velocity:
+Body axes are +X right, +Y up and +Z aft. Aircraft are aligned to local -Z forward. Positive elevator input commands nose-up pitch, positive aileron input commands right roll, and positive rudder input commands right yaw. Input axes are separate.
 
-- Dynamic pressure: (q = \frac{1}{2}\rho V_{air}^{2})
-- IAS is derived from TAS and the density ratio.
-- Wind presets are resolved relative to the selected runway heading. A height-dependent shear term and smooth low-amplitude gust components alter the local wind vector.
+## Atmosphere and wind
 
-The wind model is an idealized local field. It does not solve atmospheric boundary layers, terrain-induced flow, wake vortices, microbursts or weather fronts.
+standardAtmosphere evaluates a troposphere/lower-stratosphere ISA approximation and returns temperature, pressure, density and speed of sound. Aerodynamics and engine thrust use atmospheric density/pressure. Wind is a world-space velocity subtracted from aircraft ground velocity to obtain air-relative velocity. The weather preset selects the mean wind, while a smooth deterministic gust and altitude shear are added.
 
-## Aerodynamics
+## Aerodynamics and stall
 
-The aerodynamic force calculation is based on the standard lift and drag relationships:
+evaluateAerodynamics calculates body-frame aerodynamic force and moment. Dynamic pressure is calculated from local density and true airspeed. Lift uses the aircraft-specific lift curve, flap increment, configured critical angle and a smooth separated-flow transition. Post-stall lift decays and drag rises. Drag contains parasite, induced, flap, gear, spoiler, compressibility and post-stall terms. Ground effect reduces induced drag as the wing approaches the surface.
 
-- Lift: (L = q S C_L)
-- Drag: (D = q S C_D)
+Pitch, roll and yaw moments use aircraft-specific stability/control derivatives, normalized angular rates, tail geometry and control-surface limits. Propeller slipstream increases the local tail flow estimate on the C172. Aileron command moment is inhibited while the aircraft remains supported by its landing gear; elevator and rudder remain independent. Control effectiveness follows dynamic pressure, so surfaces lose authority as airflow decreases.
 
-(C_L) changes with angle of attack and flap deployment. The lift curve ramps to the aircraft's configured maximum lift coefficient around its configured critical angle, then transitions into a lower separated-flow coefficient instead of abruptly clipping. This produces a bounded stall/post-stall response.
+Stall warning is predictive; the stalled state is set when the air-relative angle of attack reaches the configured critical angle while airborne. It is not triggered only by a low indicated-airspeed threshold.
 
-The drag polar includes:
+## Propulsion
 
-- Profile drag from the aircraft's baseline (C_{D0}).
-- Induced drag (C_{D_i} = \frac{C_L^2}{\pi e AR}), where aspect ratio is (AR=b^2/S).
-- Additional profile drag for flaps, landing gear and spoilers.
-- A simple compressibility/wave-drag rise at high Mach.
-- Additional drag through the post-stall transition.
+PropulsionSystem models finite engine spool response, fuel consumption and aircraft propulsion type. The C172 propeller thrust estimate uses a fixed-pitch coefficient/advance-ratio curve and available shaft power. The CJ4 and A320 use turbofan thrust with pressure-altitude and Mach lapse. The engine definition's maximum thrust/power bounds the result.
 
-Ground effect reduces induced drag as height above the surface decreases. It is not represented as an unconditional multiplier on lift.
+## Landing gear and tyres
 
-The lift vector is perpendicular to the relative airflow and is oriented to the aircraft's local wing-up direction. Drag opposes the relative airflow vector. This prevents wind from being silently treated as groundspeed.
+solveLandingGear evaluates nose and main gear independently against the sampled surface. Each gear station has suspension compression and compression rate, producing spring/damper normal load. Gear retraction removes those contacts.
 
-## Propulsion and takeoff acceleration
+Tyre forces use the wheel's angular velocity, longitudinal slip and lateral slip angle. Longitudinal and lateral force demands are constrained by a friction circle scaled by the surface coefficient and normal load. Main wheels provide braking; the nose wheel steers at low speed using rudder input and progressively loses steering authority as speed rises. Rolling resistance is proportional to normal load. The tyre force is applied at the contact point to generate the corresponding aircraft moment, and wheel angular velocity is passed to the aircraft renderer.
 
-The aircraft now has separate propulsion models:
+Surface sampling distinguishes procedural terrain, runway, taxiway and apron, with material-specific friction and a finite-difference surface normal. The simulation uses the same terrain height function as the rendered world.
 
-- The C172 uses a fixed-pitch propeller approximation. A thrust-coefficient/advance-ratio curve reduces thrust as the aircraft accelerates through the propeller's operating envelope. Available shaft power also lapses with density for a normally aspirated piston engine, and propwash increases local tail dynamic pressure.
-- The CJ4 and A320 use turbofan net thrust with pressure-altitude and Mach lapse.
+## Collision and incident handling
 
-Both models include first-order engine spool-up and spool-down. The engine does not add a hand-authored velocity increment. Rapier integrates the resultant forces, so acceleration emerges from thrust minus aerodynamic drag, rolling resistance, braking and gravity. As airspeed rises, propeller thrust generally falls while drag grows with dynamic pressure; therefore the speed-time curve is nonlinear.
+detectAirframeCollision tests nose, tail, belly, wing, wingtip and engine probe volumes against terrain and airport structures. Building tests use the airport building's oriented bounding box, expanded by the probe radius. A detected penetration returns a contact normal and penetration depth. The solver separates the airframe from the surface and removes/reflexes the normal component of inward velocity before setting the incident state.
 
-## Stability, controls and inertia
+Hard touchdown is evaluated from the vertical sink rate at the transition from airborne to gear contact. A landing-gear overload threshold is also checked. The HUD reports the incident reason and impact speed when available.
 
-The aircraft uses explicit principal moments of inertia estimated from its mass, length and wingspan instead of relying on the small fuselage collision shell to define rotational inertia.
+## Telemetry and validation
 
-Aerodynamic pitch, roll and yaw moments use separate stability and control derivatives, dimensionalized by wing/tail dynamic pressure, reference area, span/chord and tail arm. Aerodynamic control authority therefore grows with dynamic pressure rather than using a speed-independent torque command.
+Physics telemetry includes IAS/TAS, ground speed, altitude/AGL, vertical speed, along-track acceleration, wind, attitude, angle of attack, slip, G load, stall state, gear contacts, wheel angular velocities, touchdown sink rate and crash information.
 
-The control axes are independent:
+npm run test:physics exercises the atmosphere, lift/post-stall curve, dynamic-pressure scaling, independent control moments, on-ground aileron lock, propeller/turbofan response, static support for all three aircraft, wheel response, takeoff roll, stall state, gear retraction, terrain/building collision and hard-landing detection.
 
-- Elevator: pitch.
-- Ailerons: roll.
-- Rudder: yaw.
+## Calibration limits
 
-Aileron command moment is suppressed while landing-gear contact is supporting the aircraft. Rudder remains available for aerodynamic yaw and nose-wheel steering, with nose-wheel steering authority fading as groundspeed increases.
-
-## Landing gear and ground handling
-
-The previous fixed ball colliders attached to the fuselage were not rotating wheels and could create a locked-contact approximation. They have been replaced by three raycast gear stations: one nose gear and two main gears.
-
-For each contact, the solver:
-
-1. Casts from the gear mount toward the ground.
-2. Computes suspension compression and compression rate.
-3. Applies a spring/damper normal force at the contact point.
-4. Computes longitudinal and lateral contact velocity.
-5. Applies tyre forces limited by a friction circle using the configured tyre coefficient.
-6. Applies rolling resistance and service/parking brake force within the remaining friction budget.
-
-Applying the forces at the wheel contact points produces the corresponding body moments. The nose gear is steered by rudder input. These are suspension and tyre-force proxies, not individual wheel rigid bodies with detailed carcass deformation or a full Pacejka tyre model.
-
-## Regression checks
-
-The CI physics regression suite checks:
-
-- ISA sea-level and altitude density behaviour.
-- Lift-curve rise, configured (C_{Lmax}), and post-stall reduction.
-- Drag increase with lift/flap deployment and ground-effect induced-drag reduction.
-- Fixed-pitch propeller thrust reduction with advance ratio and throttle.
-- Turbofan altitude thrust lapse.
-- Nonlinear net acceleration trend from propeller thrust, drag and rolling resistance.
-- Ground aileron suppression and independent rudder moment.
-- Positive principal inertias.
-
-The production build also type-checks the full integration with Rapier, Three.js and React.
-
-## Calibration limits and next validation
-
-The aircraft-specific stability derivatives, control effectiveness, propeller map, installed turbofan lapse, CG placement and inertia factors are engineering estimates, not manufacturer-provided aerodynamic derivative tables. The current ground model also omits detailed wheel angular inertia, anti-skid logic, full tyre relaxation length, runway friction contamination and touchdown gear-link geometry. The wind field is not CFD.
-
-Before describing this as flight-test validated, calibrate each aircraft against its published operating handbook/performance data and compare recorded simulator traces for static thrust, takeoff distance, rotation speed, climb rate, stall speed, trim, phugoid/short-period damping, dutch roll, crosswind takeoff and landing. This PR adds an internally consistent physics foundation and regression guards; it does not claim exact real-world fidelity without that calibration.
+The model is intentionally explicit and testable, but its coefficients are estimates rather than verified flight-test fits. In particular, aerodynamic stability derivatives, propulsion maps, tyre cornering stiffness, brake bias, suspension geometry/damping and aircraft inertia approximations should be calibrated separately for the C172, CJ4 and A320. This implementation is not a certified flight model, does not simulate structural flex or detailed engine thermodynamics, and does not claim CFD fidelity. Deterministic regression tests do not establish that the complete browser experience feels correct; the aircraft must still be flown in the actual renderer and tuned against reference data.

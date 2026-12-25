@@ -1,16 +1,32 @@
 # AeroSim 3D
 
-A Three.js and Rapier-based browser flight simulator.
+A Three.js browser flight simulator with a custom six-degree-of-freedom aircraft dynamics engine.
 
-## Physics model
+## Physics architecture
 
-The aircraft dynamics and ground handling model are documented in [docs/PHYSICS_MODEL.md](docs/PHYSICS_MODEL.md). The model includes an ISA atmosphere, air-relative aerodynamics, separate propeller and turbofan propulsion, 6-DOF stability moments, explicit aircraft inertias, and raycast landing-gear suspension/tyre forces.
+The aircraft simulation is implemented in src/sim/FlightPhysics.ts and the focused subsystems in src/sim/physics/:
+
+- **Rigid-body flight:** fixed-step translational and rotational dynamics, body-frame moments, explicit aircraft inertia and quaternion orientation.
+- **Aerodynamics:** air-relative flow, ISA atmospheric density, lift curve, post-stall lift loss, parasite/induced/flap/gear/spoiler drag, ground effect and stability derivatives.
+- **Propulsion:** engine spool, fuel use, fixed-pitch propeller advance-ratio behaviour and turbofan pressure/Mach lapse.
+- **Ground handling:** three independently loaded gear stations, spring/damper suspension, wheel angular velocity, longitudinal/lateral tyre slip, friction-circle force limits, nosewheel steering, rolling resistance and braking.
+- **Collision and incidents:** terrain/runway contact sampling, airframe probe volumes, airport-building impacts, touchdown sink-rate and landing-gear overload detection.
+
+The world renderer remains in Three.js. The aircraft's motion and ground constraints are owned by the custom fixed-step solver; Rapier is not part of the simulation or dependency graph.
+
+## Controls
+
+Open the controls guide from the launch screen or press H during flight. It documents elevator, aileron and rudder independently, along with engine, gear, flap, brake and camera controls.
 
 ## Development
 
-- `npm ci`
-- `npm run dev`
-- `npm run test:physics`
-- `npm run build`
+- npm ci
+- npm run dev
+- npm run test:physics
+- npm run build
 
-Physics regressions run in GitHub Actions before the production build. The current aerodynamic derivatives, propeller map, wind field and suspension parameters are transparent calibration estimates and should be compared against aircraft-specific POH/performance data and recorded flight traces before claiming real-world fidelity.
+The physics regression suite is run in GitHub Actions before the production build.
+
+## Model limitations
+
+This is an engineering flight model for a browser game, not a certified training device or a CFD solver. The aircraft definitions use transparent approximate aerodynamic derivatives, propulsion maps and gear parameters. They still require calibration against each aircraft's published performance data and recorded flight traces. A passing deterministic test suite verifies the tested equations and scenarios, but does not replace observing the running simulator through takeoff, climb, stall recovery, crosswind landing and crash cases.

@@ -1,113 +1,242 @@
 import assert from 'node:assert/strict';
-import {
-  standardAtmosphere,
-  liftCoefficient,
-  liftDragCoefficients,
-  groundEffectInducedDragFactor,
-  propellerThrustN,
-  turbofanThrustN,
-  aerodynamicMoments,
-  aircraftPrincipalInertia,
-} from '../src/sim/aerodynamics.ts';
+import * as THREE from 'three';
+import { AIRCRAFT_SPECS } from '../src/data/aircraft.ts';
+import { AIRPORTS, headingToUnitVec } from '../src/data/airports.ts';
+import { FlightPhysics } from '../src/sim/FlightPhysics.ts';
+import { evaluateAerodynamics, liftCoefficient } from '../src/sim/physics/aerodynamics.ts';
+import { detectAirframeCollision, getGroundSurface } from '../src/sim/physics/collision.ts';
+import { standardAtmosphere, windAt } from '../src/sim/physics/environment.ts';
+import { createWheelStates, solveLandingGear } from '../src/sim/physics/landingGear.ts';
+import { PropulsionSystem } from '../src/sim/physics/propulsion.ts';
 
-const cessna = {
-  propulsionType: 'propeller',
-  shaftPowerW: 134000,
-  propellerDiameterM: 1.93,
-  propellerRpm: 2700,
-  propellerCt0: 0.077,
-  propellerZeroThrustAdvanceRatio: 1.35,
-  propellerEfficiency: 0.82,
-  massKg: 1110, lengthM: 8.28, wingspanM: 11, wingAreaM2: 16.2,
-  maxThrustN: 2650,
-  wingMeanChordM: 1.47, oswaldEfficiency: 0.78, stallAngleDeg: 15,
-  cL0: 0.34, cLAlpha: 5.1, cLMax: 1.88, cD0: 0.032,
-  horizontalTailAreaM2: 3.5, verticalTailAreaM2: 2.8, tailArmM: 3.5,
-  clBeta: -0.08, clP: -0.48, clDeltaAileron: -0.15,
-  cmAlpha: -0.72, cmQ: -8, cmDeltaElevator: 0.62,
-  cnBeta: -0.55, cnR: -0.24, cnDeltaRudder: -0.72,
-  maxAileronDeflectionDeg: 20, maxElevatorDeflectionDeg: 25, maxRudderDeflectionDeg: 25,
-};
-const jet = {
-  ...cessna,
-  propulsionType: 'turbofan',
-  maxThrustN: 242000,
-  shaftPowerW: 0,
-  propellerDiameterM: 0,
+const DT = 1 / 120;
+const C172 = AIRCRAFT_SPECS.cessna172;
+const CJ4 = AIRCRAFT_SPECS.aerojet_cj4;
+const A320 = AIRCRAFT_SPECS.skybus_a320;
+const KSFO = AIRPORTS.find((airport) => airport.icao === 'KSFO');
+assert.ok(KSFO, 'KSFO test airport must exist');
+
+const neutral = {
+  elevator: 0, aileron: 0, rudder: 0, throttle: 0, flapsIndex: 0,
+  gearDown: true, brakes: false, parkingBrake: true, spoilers: false,
+  batteryOn: false, engineOn: false,
 };
 
-const sea = standardAtmosphere(0);
-const high = standardAtmosphere(10000);
-assert.ok(Math.abs(sea.densityKgM3 - 1.225) < 0.002, 'ISA sea-level density');
-assert.ok(high.densityKgM3 < sea.densityKgM3, 'density falls with altitude');
-assert.ok(high.speedOfSoundMps < sea.speedOfSoundMps, 'speed of sound follows temperature');
+function runwaySpawn(spec) {
+  const runway = KSFO.runways[0];
+  const end = runway.ends[0];
+  const direction = headingToUnitVec(end.headingDeg);
+  return {
+    runway,
+    headingDeg: end.headingDeg,
+    position: new THREE.Vector3(
+      end.threshold.x + direction.x * 65,
+      KSFO.elevation + spec.gearHeight + 0.1,
+      end.threshold.z + direction.z * 65
+    ),
+  };
+}
 
-const lowAlphaCl = liftCoefficient(cessna, 4 * Math.PI / 180, 0);
-const nearStallCl = liftCoefficient(cessna, 14 * Math.PI / 180, 0);
-const postStallCl = liftCoefficient(cessna, 32 * Math.PI / 180, 0);
-assert.ok(nearStallCl > lowAlphaCl, 'lift coefficient rises on the attached lift curve');
-const clAtStall = liftCoefficient(cessna, cessna.stallAngleDeg * Math.PI / 180, 0);
-assert.ok(Math.abs(clAtStall - cessna.cLMax) < 1e-9, 'C172 lift curve reaches calibrated CLmax at its stall angle');
-assert.ok(postStallCl < nearStallCl, 'lift coefficient falls through post-stall transition');
+function runEngine(spec, throttle, speed, pressureRatio, density) {
+  const engine = new PropulsionSystem(spec);
+  const inputs = {
+    ...neutral, batteryOn: true, engineOn: true,
+    throttle, parkingBrake: false,
+  };
+  let result;
+  for (let i = 0; i < 600; i++) {
+    result = engine.step(DT, inputs, density, pressureRatio, 0.2, speed, false);
+  }
+  return result;
+}
 
-const clean = liftDragCoefficients(cessna, 0.7, 0.08, 0.1, 0, true, false, 1000);
-const highLift = liftDragCoefficients(cessna, 1.4, 0.24, 0.1, 2, true, false, 1000);
-assert.ok(highLift.dragCoefficient > clean.dragCoefficient, 'induced and flap drag increase with lift');
-assert.ok(groundEffectInducedDragFactor(0.2, 11) < groundEffectInducedDragFactor(20, 11), 'ground effect reduces induced drag near the surface');
+// Atmosphere and environmental wind.
+{
+  const sea = standardAtmosphere(0);
+  const altitude = standardAtmosphere(3048);
+  assert.ok(Math.abs(sea.densityKgM3 - 1.225) < 0.002);
+  assert.ok(altitude.densityKgM3 < sea.densityKgM3);
+  assert.ok(altitude.pressurePa < sea.pressurePa);
+  assert.ok(altitude.speedOfSoundMps < sea.speedOfSoundMps);
+  assert.ok(windAt('crosswind', 280, 0, 2).length() >
+    windAt('clear', 280, 0, 2).length() + 5);
+}
 
-const staticProp = propellerThrustN(cessna, 1.225, 0, 1);
-const fastProp = propellerThrustN(cessna, 1.225, 55, 1);
-const halfProp = propellerThrustN(cessna, 1.225, 0, 0.5);
-assert.ok(staticProp > 0 && staticProp > fastProp, 'fixed-pitch propeller thrust falls with advance ratio');
-assert.ok(Math.abs(halfProp / staticProp - 0.5) < 0.01, 'propeller thrust scales with power setting');
+// Lift curve, post-stall decay and dynamic-pressure scaling.
+{
+  const cl4 = liftCoefficient(C172, 4 * Math.PI / 180, 0);
+  const cl10 = liftCoefficient(C172, 10 * Math.PI / 180, 0);
+  const cl15 = liftCoefficient(C172, 15 * Math.PI / 180, 0);
+  const cl32 = liftCoefficient(C172, 32 * Math.PI / 180, 0);
+  assert.ok(cl10.cl > cl4.cl);
+  assert.ok(cl15.cl > cl10.cl);
+  assert.ok(cl32.cl < cl15.cl * 0.8);
 
-const seaLevelJet = turbofanThrustN(jet, 1, 0.15, 1);
-const highAltitudeJet = turbofanThrustN(jet, 0.25, 0.15, 1);
-assert.ok(seaLevelJet > highAltitudeJet, 'turbofan thrust lapses with pressure altitude');
+  const alpha = 4 * Math.PI / 180;
+  const v30 = new THREE.Vector3(0, -30 * Math.sin(alpha), -30 * Math.cos(alpha));
+  const v60 = v30.clone().multiplyScalar(2);
+  const aero30 = evaluateAerodynamics(C172, v30, new THREE.Vector3(), neutral, 1.225, 0.09, 100);
+  const aero60 = evaluateAerodynamics(C172, v60, new THREE.Vector3(), neutral, 1.225, 0.18, 100);
+  assert.ok(Math.abs(aero60.dynamicPressurePa / aero30.dynamicPressurePa - 4) < 1e-9);
+  assert.ok(aero60.forceBody.length() > aero30.forceBody.length() * 3.8);
+  assert.ok(aero60.dragCoefficient > 0);
+}
 
-const speedCurve = [0, 15, 30, 45, 55].map((speedMps) => {
-  const density = sea.densityKgM3;
-  const machAtSpeed = speedMps / sea.speedOfSoundMps;
-  const clAtSpeed = liftCoefficient(cessna, 0.08, 0);
-  const dragCd = liftDragCoefficients(
-    cessna,
-    clAtSpeed,
-    0.08,
-    machAtSpeed,
-    0,
-    true,
-    false,
-    1000
-  ).dragCoefficient;
-  const drag = dragCd * 0.5 * density * speedMps * speedMps * cessna.wingAreaM2;
-  const thrust = propellerThrustN(cessna, density, speedMps, 1);
-  const rolling = 0.018 * cessna.massKg * 9.80665;
-  return (thrust - drag - rolling) / cessna.massKg;
-});
-assert.ok(speedCurve[0] > speedCurve[3], 'net propeller acceleration decreases with advance ratio and aerodynamic drag');
-assert.ok(speedCurve[0] > 0 && speedCurve[4] < speedCurve[0], 'takeoff acceleration follows a nonlinear force balance instead of a linear speed ramp');
+// Independent axes and ground aileron inhibition.
+{
+  const speed = 50;
+  const alpha = 3 * Math.PI / 180;
+  const air = new THREE.Vector3(0, -speed * Math.sin(alpha), -speed * Math.cos(alpha));
+  const zero = evaluateAerodynamics(C172, air, new THREE.Vector3(), neutral, 1.225, 0.15, 100);
+  const elevator = evaluateAerodynamics(C172, air, new THREE.Vector3(),
+    { ...neutral, elevator: 1 }, 1.225, 0.15, 100);
+  const aileron = evaluateAerodynamics(C172, air, new THREE.Vector3(),
+    { ...neutral, aileron: 1 }, 1.225, 0.15, 100);
+  const rudder = evaluateAerodynamics(C172, air, new THREE.Vector3(),
+    { ...neutral, rudder: 1 }, 1.225, 0.15, 100);
+  const groundAileron = evaluateAerodynamics(C172, air, new THREE.Vector3(),
+    { ...neutral, aileron: 1 }, 1.225, 0.15, 100, 0, true);
+  const groundZero = evaluateAerodynamics(C172, air, new THREE.Vector3(),
+    neutral, 1.225, 0.15, 100, 0, true);
+  assert.ok(elevator.momentsBody.x > zero.momentsBody.x, 'elevator must command pitch');
+  assert.ok(aileron.momentsBody.z < zero.momentsBody.z, 'aileron must command roll');
+  assert.ok(rudder.momentsBody.y < zero.momentsBody.y, 'rudder must command yaw');
+  assert.ok(Math.abs(groundAileron.momentsBody.z - groundZero.momentsBody.z) < 1e-9,
+    'aileron must not create roll moment while on the ground');
+}
 
-const momentInput = {
-  wingDynamicPressurePa: 600,
-  tailDynamicPressurePa: 800,
-  airspeedMps: 30,
-  angleOfAttackRad: 0.08,
-  sideslipRad: 0.03,
-  pitchRateRadSec: 0,
-  yawRateRadSec: 0,
-  rollRateRadSec: 0,
-  elevator: 0,
-  aileron: 1,
-  rudder: 0,
-  onGround: true,
-};
-const groundMoments = aerodynamicMoments(cessna, momentInput);
-const airborneMoments = aerodynamicMoments(cessna, { ...momentInput, onGround: false });
-const rudderMoments = aerodynamicMoments(cessna, { ...momentInput, aileron: 0, rudder: 1 });
-assert.equal(groundMoments.rollNm, aerodynamicMoments(cessna, { ...momentInput, aileron: 0 }).rollNm, 'aileron command is suppressed while gear is load-bearing');
-assert.notEqual(airborneMoments.rollNm, groundMoments.rollNm, 'aileron controls roll after lift-off');
-assert.notEqual(rudderMoments.yawNm, groundMoments.yawNm, 'rudder independently controls yaw');
-const inertia = aircraftPrincipalInertia(cessna);
-assert.ok(inertia.x > 0 && inertia.y > 0 && inertia.z > 0, 'all principal inertias are finite and positive');
+// Engine spool, propeller advance ratio, fuel and turbofan altitude lapse.
+{
+  const staticFull = runEngine(C172, 1, 0, 1, 1.225);
+  const cruiseFull = runEngine(C172, 1, 55, 1, 1.225);
+  const staticHalf = runEngine(C172, 0.5, 0, 1, 1.225);
+  assert.ok(staticFull.thrustN > cruiseFull.thrustN);
+  assert.ok(staticFull.thrustN > staticHalf.thrustN * 1.7);
+  assert.ok(staticFull.fuelKg < C172.fuelCapacityKg);
+  const jetSea = runEngine(CJ4, 1, 100, 1, 1.225);
+  const jetAltitude = runEngine(CJ4, 1, 100, 0.35, 0.48);
+  assert.ok(jetAltitude.thrustN < jetSea.thrustN * 0.5);
+}
 
-process.stdout.write('Physics regressions passed: ISA, lift/stall, drag polar, ground effect, propeller/turbofan thrust, control separation and inertia.\n');
+// Stable static gear support on all three aircraft.
+{
+  for (const spec of [C172, CJ4, A320]) {
+    const spawn = runwaySpawn(spec);
+    const surface = getGroundSurface(spawn.position.x, spawn.position.z, AIRPORTS);
+    assert.equal(surface.type, 'runway');
+    assert.ok(surface.friction > 0.8);
+    const aircraft = new FlightPhysics(
+      spec, spawn.position, spawn.headingDeg, 0, 'clear', spawn.headingDeg, AIRPORTS
+    );
+    let output;
+    for (let i = 0; i < 360; i++) output = aircraft.step(DT, neutral);
+    assert.equal(output.onGround, true, spec.name + ' must rest on gear');
+    assert.ok(output.gearContacts >= 2, spec.name + ' must have stable wheel contacts');
+    assert.equal(output.crashed, false, spec.name + ' must not crash while parked');
+    assert.ok(Math.abs(aircraft.position.y - spawn.position.y) < 0.5,
+      spec.name + ' suspension must support its mass');
+  }
+
+  const spawn = runwaySpawn(C172);
+  const q = new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(0, 1, 0), -spawn.headingDeg * Math.PI / 180
+  );
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+  const wheels = createWheelStates();
+  const contact = solveLandingGear(
+    C172, spawn.position, q, forward.multiplyScalar(12), new THREE.Vector3(),
+    { ...neutral, brakes: true, parkingBrake: false }, AIRPORTS, wheels,
+    DT, new THREE.Vector3()
+  );
+  assert.ok(contact.contacts.length >= 2);
+  assert.ok(contact.totalNormalLoadN > C172.massKg * 9);
+  assert.ok(wheels.some((wheel) => wheel.angularVelocityRadSec > 0),
+    'wheel angular velocity must respond to tyre contact');
+}
+
+// Full-power takeoff roll must accelerate from the net force, not a scripted speed ramp.
+{
+  const spawn = runwaySpawn(C172);
+  const aircraft = new FlightPhysics(
+    C172, spawn.position, spawn.headingDeg, 0, 'clear', spawn.headingDeg, AIRPORTS
+  );
+  const takeoff = {
+    ...neutral, throttle: 1, flapsIndex: 1, parkingBrake: false,
+    batteryOn: true, engineOn: true,
+  };
+  let output;
+  for (let i = 0; i < 8 * 120; i++) output = aircraft.step(DT, takeoff);
+  assert.ok(output.groundSpeedKts > 8, 'takeoff power must accelerate the C172');
+  assert.ok(output.longitudinalAccelerationMps2 > 0, 'acceleration must come from net force');
+  assert.equal(output.crashed, false, 'normal takeoff roll must not be a crash');
+}
+
+// Stall detection must use actual angle of attack, and retracted gear must not support the plane.
+{
+  const spawn = runwaySpawn(C172);
+  const elevated = new THREE.Vector3(
+    spawn.position.x, KSFO.elevation + 600, spawn.position.z
+  );
+  const aircraft = new FlightPhysics(
+    C172, elevated, spawn.headingDeg, 100, 'clear', spawn.headingDeg, AIRPORTS
+  );
+  aircraft.rotation.multiply(new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(1, 0, 0), 24 * Math.PI / 180
+  ));
+  const output = aircraft.step(DT, { ...neutral, gearDown: false });
+  assert.equal(output.stalled, true, 'high angle of attack must register a stall');
+  assert.equal(output.gearContacts, 0);
+  assert.equal(output.onGround, false);
+}
+
+// Terrain impact and airport-building collision both report a collision normal.
+{
+  const terrain = detectAirframeCollision(
+    C172,
+    new THREE.Vector3(0, KSFO.elevation + 0.3, 0),
+    new THREE.Quaternion(),
+    new THREE.Vector3(0, 0, -25),
+    AIRPORTS
+  );
+  assert.equal(terrain.collided, true);
+  assert.ok(terrain.penetrationM > 0.34);
+  assert.ok(terrain.normalWorld && terrain.normalWorld.y > 0.8);
+
+  const terminal = KSFO.buildings.find((building) => building.type === 'terminal');
+  assert.ok(terminal);
+  const building = detectAirframeCollision(
+    C172,
+    new THREE.Vector3(
+      KSFO.center.x + terminal.offsetX,
+      KSFO.elevation + terminal.height * 0.5,
+      KSFO.center.z + terminal.offsetZ
+    ),
+    new THREE.Quaternion(),
+    new THREE.Vector3(),
+    AIRPORTS
+  );
+  assert.equal(building.collided, true);
+  assert.ok((building.reason || '').includes('terminal'));
+  assert.ok(building.normalWorld);
+}
+
+// Excessive touchdown sink rate must be flagged and reported.
+{
+  const spawn = runwaySpawn(C172);
+  const surface = getGroundSurface(spawn.position.x, spawn.position.z, AIRPORTS);
+  const position = spawn.position.clone();
+  position.y = surface.height + C172.gearHeight + 2;
+  const aircraft = new FlightPhysics(
+    C172, position, spawn.headingDeg, 45, 'clear', spawn.headingDeg, AIRPORTS
+  );
+  aircraft.linearVelocity.y = -8;
+  let output;
+  for (let i = 0; i < 240; i++) {
+    output = aircraft.step(DT, { ...neutral, parkingBrake: false });
+    if (output.crashed) break;
+  }
+  assert.equal(output.crashed, true, 'high sink rate must trigger a hard-landing incident');
+  assert.ok(output.touchdownFpm !== undefined && output.touchdownFpm > 950);
+}
+
+console.log('Physics regression passed: atmosphere, aerodynamics, control axes, propulsion, static gear support, wheel response, takeoff roll, stall, terrain/building impacts and hard landing.');

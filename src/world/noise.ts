@@ -1,4 +1,4 @@
-import { AIRPORTS } from '../data/airports';
+import { AIRPORTS } from '../data/airports.ts';
 
 // Fast deterministic 2D gradient/value noise with FBM & ridged mountains
 const PERM = new Uint8Array(512);

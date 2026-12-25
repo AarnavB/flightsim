@@ -11,13 +11,14 @@ import {
 } from '../types/sim';
 import { AIRCRAFT_LIST, AIRCRAFT_SPECS } from '../data/aircraft';
 import { AIRPORTS, ENROUTE_VORS, getAirport } from '../data/airports';
-import { Plane, MapPin, Compass, Play, Sun, Cloud, Cpu } from 'lucide-react';
+import { Plane, MapPin, Compass, Play, Sun, Cloud, Cpu, Keyboard } from 'lucide-react';
 
 interface MainMenuProps {
   onLaunch: (config: SimLaunchConfig) => void;
+  onShowControls: () => void;
 }
 
-export const MainMenu: React.FC<MainMenuProps> = ({ onLaunch }) => {
+export const MainMenu: React.FC<MainMenuProps> = ({ onLaunch, onShowControls }) => {
   const [mode, setMode] = useState<GameMode>('takeoff');
   const [aircraftId, setAircraftId] = useState<AircraftSpec['id']>('cessna172');
 
@@ -203,11 +204,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onLaunch }) => {
             </div>
           </div>
           <div className="launch-header-meta">
-            <span className="status-dot" /> RAPIER PHYSICS
+            <span className="status-dot" /> 6-DOF FLIGHT MODEL
             <span className="header-divider" />
             THREE.JS WORLD
             <span className="header-divider" />
-            <span className="mono">V 1.0</span>
+            <span className="mono">V 2.0</span>
+            <button type="button" className="menu-controls-button" onClick={onShowControls}>
+              <Keyboard size={15} /> CONTROLS
+            </button>
           </div>
         </header>
 

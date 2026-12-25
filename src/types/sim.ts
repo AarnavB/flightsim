@@ -203,6 +203,10 @@ export interface TelemetryState {
   gForce: number;
   onGround: boolean;
   stallWarning: boolean;
+  stalled: boolean;
+  gearContacts: number;
+  wheelAngularVelocitiesRadSec: number[];
+  collisionImpactKts?: number;
   overspeedWarning: boolean;
   terrainWarning: boolean;
   crashed: boolean;

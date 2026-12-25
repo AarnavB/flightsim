@@ -10,6 +10,7 @@ import {
 import { SimEngine } from './sim/SimEngine';
 import { MainMenu } from './components/MainMenu';
 import { FlightHud } from './components/FlightHud';
+import { ControlsModal } from './components/ControlsModal';
 import { getAirport, headingToUnitVec } from './data/airports';
 
 export function App() {
@@ -22,6 +23,7 @@ export function App() {
   const [muted, setMuted] = useState(false);
   const [mouseYoke, setMouseYoke] = useState(false);
   const [quality, setQuality] = useState<GraphicsQuality>('medium');
+  const [controlsOpen, setControlsOpen] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<SimEngine | null>(null);
@@ -39,6 +41,7 @@ export function App() {
       onAtcMessage: (m) => setAtcMessages((prev) => [...prev.slice(-12), m]),
       onCameraModeChange: setCameraMode,
       onPauseChange: setPaused,
+      onControlsRequested: () => setControlsOpen(true),
     });
     engineRef.current = engine;
     engine.init();
@@ -79,7 +82,15 @@ export function App() {
   };
 
   if (!launchConfig) {
-    return <MainMenu onLaunch={(cfg) => setLaunchConfig(cfg)} />;
+    return (
+      <>
+        <MainMenu
+          onLaunch={(cfg) => { setControlsOpen(false); setLaunchConfig(cfg); }}
+          onShowControls={() => setControlsOpen(true)}
+        />
+        <ControlsModal open={controlsOpen} onClose={() => setControlsOpen(false)} />
+      </>
+    );
   }
 
   return (
@@ -132,8 +143,10 @@ export function App() {
             setQuality(q);
             engineRef.current?.setQuality(q);
           }}
+          onShowControls={() => setControlsOpen(true)}
         />
       )}
+      <ControlsModal open={controlsOpen} onClose={() => setControlsOpen(false)} />
     </div>
   );
 }

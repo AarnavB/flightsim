@@ -44,6 +44,7 @@ export interface AircraftModelHandle {
   flapL: THREE.Object3D;
   flapR: THREE.Object3D;
   gearGroup: THREE.Group;
+  wheelMeshes: THREE.Mesh[];
   yoke: THREE.Object3D;
   throttleLever: THREE.Object3D;
   strobeLight: THREE.Mesh;
@@ -59,6 +60,7 @@ export interface AircraftModelHandle {
     gearDown: boolean;
     throttle: number;
     cockpitView: boolean;
+    wheelAngularVelocitiesRadSec: number[];
     instruments: AircraftInstrumentData;
   }) => void;
 }
@@ -317,6 +319,7 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
   root.add(cockpitGroup);
 
   const fanBlades: THREE.Group[] = [];
+  const wheelMeshes: THREE.Mesh[] = [];
   let propeller: THREE.Group | undefined;
 
   const paintWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.2 });
@@ -435,6 +438,7 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
     const legN = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 8), darkMetal);
     legN.position.set(0, -0.55, -2.5);
     gearGroup.add(noseWheel, legN);
+    wheelMeshes.push(noseWheel);
 
     for (const s of [-1, 1]) {
       const mw = new THREE.Mesh(wheelGeo, tireMat);
@@ -443,6 +447,7 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
       leg.position.set(s * 0.85, -0.58, 0.2);
       leg.rotation.z = s * 0.45;
       gearGroup.add(mw, leg);
+      wheelMeshes.push(mw);
     }
   } else if (spec.id === 'aerojet_cj4') {
     // Sleek Business Jet
@@ -519,12 +524,14 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
     const nw = new THREE.Mesh(wGeo, tireMat);
     nw.position.set(0, -1.25, -5.2);
     gearGroup.add(nw);
+    wheelMeshes.push(nw);
     for (const s of [-1, 1]) {
       const mw = new THREE.Mesh(wGeo, tireMat);
       mw.position.set(s * 1.5, -1.25, 0.8);
       const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.1, 8), darkMetal);
       strut.position.set(s * 1.5, -0.7, 0.8);
       gearGroup.add(mw, strut);
+      wheelMeshes.push(mw);
     }
   } else {
     // SkyBus A320neo Commercial Airliner
@@ -605,6 +612,7 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
     const ns = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.6, 8), darkMetal);
     ns.position.set(0, -1.3, -11.5);
     gearGroup.add(nw, ns);
+    wheelMeshes.push(nw);
 
     for (const s of [-1, 1]) {
       const mw = new THREE.Mesh(wGeo, tireMat);
@@ -612,6 +620,7 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
       const ms = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.8, 8), darkMetal);
       ms.position.set(s * 3.8, -1.2, 1.2);
       gearGroup.add(mw, ms);
+      wheelMeshes.push(mw);
     }
   }
 
@@ -714,6 +723,7 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
     flapL,
     flapR,
     gearGroup,
+    wheelMeshes,
     yoke,
     throttleLever,
     strobeLight,
@@ -721,7 +731,7 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
     dispose: () => {
       instrumentTextures.forEach((texture) => texture.dispose());
     },
-    updateVisuals: ({ dt, rpmPct, elevator: elevatorInput, aileron, rudder: rudderInput, flapsDeg, gearDown, throttle, cockpitView, instruments }) => {
+    updateVisuals: ({ dt, rpmPct, elevator: elevatorInput, aileron, rudder: rudderInput, flapsDeg, gearDown, throttle, cockpitView, instruments, wheelAngularVelocitiesRadSec }) => {
       // Spin prop / fans
       const spinSpeed = (rpmPct / 100) * 55 * dt;
       if (propeller) {
@@ -742,6 +752,9 @@ export function buildAircraftModel(spec: AircraftSpec): AircraftModelHandle {
 
       // Retractable gear animation (simple smooth scale/visibility)
       gearGroup.visible = gearDown;
+      for (let i = 0; i < wheelMeshes.length; i++) {
+        wheelMeshes[i].rotation.x -= (wheelAngularVelocitiesRadSec[i] ?? 0) * dt;
+      }
       landingLight.intensity = gearDown ? 3.5 : 0;
 
       // Cockpit yoke & throttle animations
