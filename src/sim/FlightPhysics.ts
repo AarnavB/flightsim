@@ -267,6 +267,7 @@ export class FlightPhysics {
     const aircraftUpWorld = new THREE.Vector3(0, 1, 0).applyQuaternion(this.rotation);
     const normalSpecificForce = (
       aerodynamicForceWorld.dot(aircraftUpWorld) +
+      thrustWorld.dot(aircraftUpWorld) +
       gear.forceWorld.dot(aircraftUpWorld)
     ) / Math.max(1, this.spec.massKg * GRAVITY_MPS2);
     const gForce = clamp(normalSpecificForce, -3.5, 8);

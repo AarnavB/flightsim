@@ -153,6 +153,40 @@ function runEngine(spec, throttle, speed, pressureRatio, density) {
     'resting suspension contact must carry most of the aircraft weight');
   assert.ok(wheels.some((wheel) => wheel.angularVelocityRadSec > 0),
     'wheel angular velocity must respond to tyre contact');
+
+  function rollingForceWithBrake(braking) {
+    const testWheels = createWheelStates();
+    for (const wheel of testWheels) wheel.angularVelocityRadSec = 12 / C172.wheelRadiusM;
+    let result;
+    const rollingInputs = { ...neutral, brakes: braking, parkingBrake: false };
+    for (let i = 0; i < 30; i++) {
+      result = solveLandingGear(
+        C172, spawn.position, q, forward.clone().multiplyScalar(12), new THREE.Vector3(),
+        rollingInputs, AIRPORTS, testWheels, DT, new THREE.Vector3()
+      );
+    }
+    return result.forceWorld.dot(forward);
+  }
+  const freeRollingForce = rollingForceWithBrake(false);
+  const serviceBrakeForce = rollingForceWithBrake(true);
+  assert.ok(serviceBrakeForce < freeRollingForce - 100,
+    'main-wheel brakes must create a measurable backward tyre force');
+}
+
+// Crosswind must be reacted by parked tyre friction instead of moving the aircraft sideways.
+{
+  const spawn = runwaySpawn(C172);
+  const aircraft = new FlightPhysics(
+    C172, spawn.position, spawn.headingDeg, 0, 'crosswind', spawn.headingDeg, AIRPORTS
+  );
+  let output;
+  for (let i = 0; i < 5 * 120; i++) output = aircraft.step(DT, neutral);
+  const drift = Math.hypot(
+    aircraft.position.x - spawn.position.x,
+    aircraft.position.z - spawn.position.z
+  );
+  assert.ok(output.windSpeedKts > 10, 'crosswind weather must produce a meaningful wind');
+  assert.ok(drift < 2, 'parked tyre friction must hold against the test crosswind');
 }
 
 // Full-power takeoff roll must accelerate from the net force, not a scripted speed ramp.
