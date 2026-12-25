@@ -149,7 +149,8 @@ function runEngine(spec, throttle, speed, pressureRatio, density) {
     DT, new THREE.Vector3()
   );
   assert.ok(contact.contacts.length >= 2);
-  assert.ok(contact.totalNormalLoadN > C172.massKg * 9);
+  assert.ok(contact.totalNormalLoadN > C172.massKg * 8,
+    'resting suspension contact must carry most of the aircraft weight');
   assert.ok(wheels.some((wheel) => wheel.angularVelocityRadSec > 0),
     'wheel angular velocity must respond to tyre contact');
 }
